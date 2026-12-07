@@ -895,6 +895,10 @@ win:
     echo Version: 1.5.4>> "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc"
     echo Libs: -L%LIBS_DIR:\\=/%/local/lib -ldav1d>> "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc"
     echo Cflags: -I%LIBS_DIR:\\=/%/local/include>> "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc"
+    rem RecodeGram: build_ffmpeg_win.sh sets PKG_CONFIG_PATH to %LIBS_DIR%/../local/lib/pkgconfig,
+    rem so the .pc file must also be visible there, not only under win64/local.
+    if not exist "%LIBS_DIR%\\..\\local\\lib\\pkgconfig" mkdir "%LIBS_DIR%\\..\\local\\lib\\pkgconfig"
+    copy /Y "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc" "%LIBS_DIR%\\..\\local\\lib\\pkgconfig\\dav1d.pc"
     deactivate
 mac:
     buildOneArch() {
