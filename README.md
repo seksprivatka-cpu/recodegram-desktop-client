@@ -1,25 +1,25 @@
 <p align="center">
-  <img src="media/readme/owpengram_splash.png" alt="OwpenGram" width="440">
+  <img src="media/readme/owpengram_splash.png" alt="RecodeGram" width="440">
 </p>
 
-# 💻 OwpenGram for Desktop
+# 💻 RecodeGram for Desktop
 
 **One familiar app. Any server you trust.**
 
-OwpenGram for Desktop is a multi-server messenger built on a fast, familiar
+RecodeGram for Desktop is a multi-server messenger built on a fast, familiar
 experience. Use the official network, your own private server, or any community
 node — each account independent, all in one app. Private by design, comfortable
 to use, and free from lock-in.
 
 > 🪟🐧 **Available now for Windows and Linux** — grab a build from the
 > [Releases](https://github.com/owpengram/owpengram-desktop-client/releases)
-> tab. The web client is live at [web.owpengram.org](https://web.owpengram.org);
+> tab. The web client is live at [recodegram.dpdns.org](https://recodegram.dpdns.org);
 > macOS is planned.
 
 > 🔗 Built on **MTProto API layer 233**, on top of Telegram Desktop `v7.4.1`.
 
 <p align="center">
-  <img src="media/readme/desktop_hero.png" alt="OwpenGram Desktop — chats" width="880">
+  <img src="media/readme/desktop_hero.png" alt="RecodeGram Desktop — chats" width="880">
 </p>
 
 ---
@@ -31,20 +31,20 @@ Builds live in the
 
 | Platform | File | What it is |
 |---|---|---|
-| 🪟 Windows | `OwpenGram.exe` | **The client itself, no installer** — put it in a folder of its own and run it. Windows 10/11 x64, built against Qt 6 like the official Windows client. |
-| 🐧 Ubuntu / Debian | `OwpenGram.deb` | A real distro package for **Ubuntu 18.04+ / Debian 10+** — installs to `/usr/bin`, adds the app-menu entry with proper icons, the `tg://` and `owpg://` link handlers, and a D-Bus activation service. Install with `sudo apt install ./OwpenGram.deb`. |
-| 🐧 Any modern distro | `OwpenGram` | **Not an installer — the client binary itself.** `chmod +x OwpenGram && ./OwpenGram` and you're in. Qt, WebRTC and the X11/EGL client libraries are bundled and lazy-loaded, so it needs nothing but a current glibc. |
-| 🐧 Fedora, Arch, others | `OwpenGram-linux-x64.tar.gz` | The same binary plus [`install-linux.sh`](install-linux.sh), its icons and desktop files: unpack and run `./install-linux.sh ./OwpenGram` for the app-menu entry and link handlers under `~/.local`, no root needed. |
+| 🪟 Windows | `RecodeGram.exe` | **The client itself, no installer** — put it in a folder of its own and run it. Windows 10/11 x64, built against Qt 6 like the official Windows client. |
+| 🐧 Ubuntu / Debian | `RecodeGram.deb` | A real distro package for **Ubuntu 18.04+ / Debian 10+** — installs to `/usr/bin`, adds the app-menu entry with proper icons, the `tg://` and `owpg://` link handlers, and a D-Bus activation service. Install with `sudo apt install ./RecodeGram.deb`. |
+| 🐧 Any modern distro | `RecodeGram` | **Not an installer — the client binary itself.** `chmod +x RecodeGram && ./RecodeGram` and you're in. Qt, WebRTC and the X11/EGL client libraries are bundled and lazy-loaded, so it needs nothing but a current glibc. |
+| 🐧 Fedora, Arch, others | `RecodeGram-linux-x64.tar.gz` | The same binary plus [`install-linux.sh`](install-linux.sh), its icons and desktop files: unpack and run `./install-linux.sh ./RecodeGram` for the app-menu entry and link handlers under `~/.local`, no root needed. |
 
 All Linux files come out of the same portable build, so pick by taste: the
-`.deb` if you want OwpenGram registered as an installed app, the bare binary if
+`.deb` if you want RecodeGram registered as an installed app, the bare binary if
 you'd rather keep it self-contained or your distro isn't Debian-based. On a
 Debian-based distro you can use either.
 
 `tg://` and `owpg://` links work in both cases — the app registers itself as
 their handler on first launch, no install step involved. What the `.deb` adds is
 the desktop integration around that: an entry in the application menu with the
-right name and icons, `OwpenGram` on your `PATH`, D-Bus activation, and a fixed
+right name and icons, `RecodeGram` on your `PATH`, D-Bus activation, and a fixed
 install path, so the link handler doesn't break the day you move the binary
 somewhere else.
 
@@ -65,9 +65,9 @@ are in [docs/updates.md](docs/updates.md). A build made with release number
 
 ## 🚀 Try it without setting up anything
 
-We run a **public OwpenGram server**, and it is already built into this client —
+We run a **public RecodeGram server**, and it is already built into this client —
 no address to type, no key to paste, no Docker. Install the app, and on the
-server-selection screen at login pick **OwpenGram** instead of Telegram, then
+server-selection screen at login pick **RecodeGram** instead of Telegram, then
 sign in as usual.
 
 That account sits alongside your Telegram one, so you can try the project
@@ -87,10 +87,10 @@ it in the same app and keep both.
 ## 🌐 How multi-server works
 
 Every account is tied to a server, and you choose that server when you sign in.
-OwpenGram comes with ready-to-use options:
+RecodeGram comes with ready-to-use options:
 
 - **Telegram** — the official network (use your normal Telegram account)
-- **OwpenGram** — our public server, live and ready to use, already in the list
+- **RecodeGram** — our public server, live and ready to use, already in the list
 - **Custom** — any server you or your community runs
 
 Add several accounts on different servers and they stay cleanly separated —
@@ -174,12 +174,12 @@ scripts/build-linux.sh --docker   # portable, Release
 mode Arch's own `telegram-desktop` uses). Fast, and fine for local work — but
 the binary is tied to this machine's exact Qt/glibc, so it is not what you
 distribute. It installs missing pacman dependencies, builds `tde2e` locally,
-initializes submodules, and uses `mold` when available. Output: `out/OwpenGram`.
+initializes submodules, and uses `mold` when available. Output: `out/RecodeGram`.
 
 **Portable** (`--docker`) builds inside the official Rocky Linux 8 image, so the
 result runs on essentially any Linux from the last ~6 years (Ubuntu 18.04+,
 Debian 10+). Slower — it compiles Qt and WebRTC from scratch once. Output:
-`out-docker/Release/OwpenGram`. This is the binary the Releases tab ships, and the one
+`out-docker/Release/RecodeGram`. This is the binary the Releases tab ships, and the one
 the `.deb` is built from. From Windows, `build-linux.bat` runs the same thing
 through WSL2 + Docker Desktop.
 
@@ -192,19 +192,19 @@ Then, optionally:
 
 For a release build set the release number and, on a machine with little RAM
 per core, the compile job count: `OWPENGRAM_BUILD=10 OWPENGRAM_BUILD_JOBS=4
-scripts/build-linux.sh --docker`. Releases ship the package as `OwpenGram.deb`
-and the binary as `OwpenGram` — the built-in updater looks for exactly those
+scripts/build-linux.sh --docker`. Releases ship the package as `RecodeGram.deb`
+and the binary as `RecodeGram` — the built-in updater looks for exactly those
 names.
 
 `install-linux.sh` gives you the app-menu entry, icons, D-Bus service and a
-`~/.local/bin/OwpenGram` on `PATH` without touching system directories;
+`~/.local/bin/RecodeGram` on `PATH` without touching system directories;
 `package-deb-linux.sh` produces the release `.deb` and needs only `dpkg-deb` —
 it runs fine on Arch.
 
 **Requirements:** native mode — Arch/Manjaro (pacman-based) or a distro with
 equivalent packages, CMake, Ninja, Git. Portable mode — Docker.
 
-## 📦 Part of the OwpenGram project
+## 📦 Part of the RecodeGram project
 
 - 🚀 [Server](https://github.com/owpengram/owpengram-server)
 - 🤖 [Android client](https://github.com/owpengram/owpengram-android-client)
@@ -256,4 +256,4 @@ Based on [Telegram Desktop](https://github.com/telegramdesktop/tdesktop) —
 
 ---
 
-⭐ If OwpenGram is useful to you, a star on GitHub helps a lot.
+⭐ If RecodeGram is useful to you, a star on GitHub helps a lot.

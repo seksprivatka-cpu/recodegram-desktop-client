@@ -24,11 +24,11 @@ add_subdirectory(codegen)
 get_filename_component(src_loc SourceFiles REALPATH)
 get_filename_component(res_loc Resources REALPATH)
 
-set(branding_app_name "OwpenGram Desktop")
-set(branding_short_app_name "OwpenGram")
-set(branding_application_name "OwpengramDesktop")
-set(branding_company_name "OwpenGram")
-set(branding_bundle_identifier "org.owpengram.desktop")
+set(branding_app_name "RecodeGram Desktop")
+set(branding_short_app_name "RecodeGram")
+set(branding_application_name "RecodeGramDesktop")
+set(branding_company_name "RecodeGram")
+set(branding_bundle_identifier "org.recodegram.desktop")
 
 include(cmake/telegram_options.cmake)
 include(cmake/lib_ffmpeg.cmake)
@@ -2846,9 +2846,9 @@ else()
 endif()
 
 if (build_macstore)
-    set(bundle_identifier "org.owpengram.desktop")
+    set(bundle_identifier "org.recodegram.desktop")
     set(bundle_entitlements "Telegram Lite.entitlements")
-    set(output_name "OwpenGram Lite")
+    set(output_name "RecodeGram Lite")
     target_link_options(Telegram
     PRIVATE
         -F${libs_loc}/breakpad/src/client/mac/build/Release
@@ -2864,12 +2864,12 @@ if (build_macstore)
     )
 else()
     if (CMAKE_GENERATOR STREQUAL Xcode)
-        set(bundle_identifier "com.owpengram.OwpenGram$<$<CONFIG:Debug>:Debug>")
+        set(bundle_identifier "com.recodegram.RecodeGram$<$<CONFIG:Debug>:Debug>")
     else()
-        set(bundle_identifier "com.owpengram.OwpenGram")
+        set(bundle_identifier "com.recodegram.RecodeGram")
     endif()
     set(bundle_entitlements "Telegram.entitlements")
-    set(output_name "OwpenGram")
+    set(output_name "RecodeGram")
 endif()
 
 if (CMAKE_GENERATOR STREQUAL Xcode)
@@ -2880,7 +2880,7 @@ endif()
 
 # CFBundleVersion of the Mac bundle. macOS caches an app's icon (and other
 # LaunchServices data) per bundle id + bundle version, so it must change with
-# every OwpenGram release: when it stayed at the tdesktop version (7.4.1),
+# every RecodeGram release: when it stayed at the tdesktop version (7.4.1),
 # a Mac that had seen one build with the Telegram icon kept showing it for
 # later builds, even after a reboot. N.M -> N*1000+M (10.1 -> 10001); dev
 # builds (0) keep the tdesktop version.
@@ -2920,7 +2920,7 @@ target_compile_definitions(Telegram
 PRIVATE
     TDESKTOP_API_ID=${TDESKTOP_API_ID}
     TDESKTOP_API_HASH=${TDESKTOP_API_HASH}
-    G_LOG_DOMAIN="OwpenGram"
+    G_LOG_DOMAIN="RecodeGram"
 )
 
 get_property(is_multi_config GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
@@ -3143,7 +3143,7 @@ if (LINUX AND DESKTOP_APP_USE_PACKAGED)
         set(linux_app_id "org.owpengram.desktop.Debug")
         set(linux_icon_suffix "_debug")
     else()
-        set(linux_app_id "org.owpengram.desktop")
+        set(linux_app_id "org.recodegram.desktop")
         set(linux_icon_suffix "")
     endif()
 
@@ -3152,7 +3152,7 @@ if (LINUX AND DESKTOP_APP_USE_PACKAGED)
     configure_file("../lib/xdg/org.owpengram.desktop.metainfo.xml" "${CMAKE_CURRENT_BINARY_DIR}/org.owpengram.desktop.metainfo.xml" @ONLY)
 
     file(READ "${CMAKE_CURRENT_BINARY_DIR}/org.owpengram.desktop.desktop" linux_desktop_file_contents)
-    string(REPLACE "org.owpengram.desktop" "${linux_app_id}" linux_desktop_file_contents "${linux_desktop_file_contents}")
+    string(REPLACE "org.recodegram.desktop" "${linux_app_id}" linux_desktop_file_contents "${linux_desktop_file_contents}")
     file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/org.owpengram.desktop.desktop" "${linux_desktop_file_contents}")
 
     generate_appstream_changelog(Telegram "${CMAKE_SOURCE_DIR}/changelog.txt" "${CMAKE_CURRENT_BINARY_DIR}/org.owpengram.desktop.metainfo.xml")

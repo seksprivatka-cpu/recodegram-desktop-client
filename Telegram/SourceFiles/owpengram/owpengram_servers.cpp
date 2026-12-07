@@ -48,18 +48,18 @@ const auto kServerLogosDir = u"owpengram_server_logos"_q;
 const auto kBuiltinIdentityFile = u"owpengram_builtin_identity.json"_q;
 constexpr auto kCheckTimeoutMs = 3000;
 constexpr auto kConnectTimeoutMs = 30000;
-const auto kOfficialDefaultHost = u"57.128.193.50"_q;
+const auto kOfficialDefaultHost = u"31.77.232.21"_q;
 constexpr auto kOfficialDefaultPort = 2398;
 
 // Default RSA public key for the built-in self-hosted OwpenGram server.
 const auto kOfficialRsaPublicKey = u"\
------BEGIN RSA PUBLIC KEY-----\n\
-MIIBCgKCAQEAxUi0fsjiop7kTI+c+ATHwIs+XPcircj9WL/tNASH45/phiIvxhPU\n\
-z4T6OgUfDVpQEC8SWCuq77aZAhnpZ0rfQ+h6vEv7X970wIAPT/hbyzekyWEFmH5Q\n\
-RxSPrOMKF/V0wuTOVJcoHZW5r5cK7xsVe/otdYdOgt67kITS7pqoO1BlstRuOEHL\n\
-jhaJ/40dXocrWpDQlJP2TZFwk5JF1Pbx/2mLr/asQapc/qbQP82b+iDLW8QIBT0f\n\
-+xi4Js4k7Qo9kZSuUHUCDzmJt6Z0USBxxp/tSZRVjWRaT9ORDrdyfb/mKFSt9BtC\n\
-B5VRJ1e0q7P/9/w21T0p9uV3eNXhnPnLFQIDAQAB\n\
+-----BEGIN RSA PUBLIC KEY-----\
+MIIBCgKCAQEA53Tjy+zVgYBH0y4QtSjUcKj0RwLZPZlV/hDW7LXxWZRkdTR8jvSA\
+DErIJnpeq3qTaIMxfkRJ//kgf1XHt/tH9kERB3xKRBctcUBR5ruyho6DeCi3p2pP\
+jvCzYttIVn0+cnV4sAjpzQ+V90VUbkNkYiEhasmUJ/PFTmmR5V8vMpMPG6OLRD8/\
+JJKzKPXsbHF0KdY2fRv81QptYELHosXC8CQ5BMEQ5X5X33sDyYXIEQwvKy4ZS7Yw\
+ZJlSQgrHwwOq4EHELgdJbflqY+MqvXbgD01NH57MlZlq2rgwggDy6XbgMcIelKA3\
+awUJoadggJ65n72XujrnhIanSuZmJKGs4QIDAQAB\
 -----END RSA PUBLIC KEY-----"_q;
 
 [[nodiscard]] QString ServersFilePath() {

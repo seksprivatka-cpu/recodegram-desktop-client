@@ -1,0 +1,54 @@
+name: Build RecodeGram Desktop Windows
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Prepare directories
+        shell: cmd
+        run: |
+          mkdir "%RUNNER_TEMP%\build"
+
+      - name: Libraries
+        shell: cmd
+        run: |
+          cd Telegram\build\prepare
+          win.bat skip-release silent
+
+      - name: Configure
+        shell: cmd
+        run: |
+          cd Telegram
+          call configure.bat x64 -D TDESKTOP_API_TEST=ON -D CMAKE_CONFIGURATION_TYPES=Release -D DESKTOP_APP_SPECIAL_TARGET=win64 -D DESKTOP_APP_DISABLE_AUTOUPDATE=OFF
+
+      - name: Build
+        shell: cmd
+        run: |
+          cmake --build ..\out --config Release --target Telegram --parallel 2
+
+      - name: Find exe
+        shell: cmd
+        run: |
+          dir /s /b ..\out\Release\*.exe
+
+      - name: Upload exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: RecodeGram-Windows-exe
+          path: |
+            out\Release\RecodeGram.exe
+            out\Release\Telegram.exe
+          if-no-files-found: error
