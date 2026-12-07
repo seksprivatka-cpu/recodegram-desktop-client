@@ -6,6 +6,12 @@ on:
 jobs:
   build:
     runs-on: windows-latest
+    defaults:
+      run:
+        shell: cmd
+    env:
+      PREPARE_PATH: Telegram/build/prepare/prepare.py
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -17,30 +23,55 @@ jobs:
         with:
           python-version: '3.10'
 
-      - name: Prepare directories
-        shell: cmd
+      - name: First set up
+        shell: bash
         run: |
-          mkdir "%RUNNER_TEMP%\build"
+          SDK="$(grep "SDK version" docs/building-win.md | sed -r 's/.*\*\*(.*)\*\* SDK version.*/\1/')"
+          echo "SDK=$SDK" >> $GITHUB_ENV
+          sed -i '/CMAKE_${lang}_FLAGS_DEBUG_INIT/s/${_Zi}//' "$PROGRAMFILES"/CMake/share/cmake*/Modules/Platform/Windows-MSVC.cmake
+          git config --global user.email "builder@recodegram.local"
+          git config --global user.name "RecodeGram Builder"
+
+      - name: Install ATL for the pinned toolset
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:RUNNER_TEMP 'vs_buildtools.exe'
+          Invoke-WebRequest -Uri https://aka.ms/vs/18/stable/vs_buildtools.exe -OutFile $exe
+          $p = Start-Process -FilePath $exe -Wait -PassThru -ArgumentList `
+            '--quiet','--wait','--norestart','--nocache', `
+            '--add','Microsoft.VisualStudio.Component.VC.14.44.17.14.x86.x64', `
+            '--add','Microsoft.VisualStudio.Component.VC.14.44.17.14.ATL'
+          Remove-Item $exe -Force -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) { exit $p.ExitCode }
+
+      - name: Native Tools Command Prompt
+        uses: Eden-CI/msvc-dev-cmd@master
+        with:
+          arch: x64
+          sdk: ${{ env.SDK }}
+          toolset: 14.44
+
+      - name: NuGet sources
+        run: |
+          nuget sources Disable -Name "Microsoft Visual Studio Offline Packages"
+          nuget sources Add -Source https://api.nuget.org/v3/index.json & exit 0
 
       - name: Libraries
-        shell: cmd
         run: |
           cd Telegram\build\prepare
           win.bat skip-release silent
 
       - name: Configure
-        shell: cmd
         run: |
           cd Telegram
           call configure.bat x64 -D TDESKTOP_API_TEST=ON -D CMAKE_CONFIGURATION_TYPES=Release -D DESKTOP_APP_SPECIAL_TARGET=win64 -D DESKTOP_APP_DISABLE_AUTOUPDATE=OFF
 
       - name: Build
-        shell: cmd
         run: |
+          cd Telegram
           cmake --build ..\out --config Release --target Telegram --parallel 2
 
       - name: Find exe
-        shell: cmd
         run: |
           dir /s /b ..\out\Release\*.exe
 
