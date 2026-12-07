@@ -885,8 +885,8 @@ win:
     rem install dav1d.pc, but FFmpeg configure needs it to detect dav1d >= 1.0.0.
     if not exist "%LIBS_DIR%\\local\\lib\\pkgconfig" mkdir "%LIBS_DIR%\\local\\lib\\pkgconfig"
     echo prefix=%LIBS_DIR:\\=/%/local> "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc"
-    rem RecodeGram: prepare.py winFailOnEach rejects ${VAR} syntax, so write
-    rem absolute paths (via %LIBS_DIR%) into dav1d.pc instead of variables.
+    rem RecodeGram: prepare.py rejects dollar-brace syntax in commands, so
+    rem write absolute paths via LIBS_DIR into dav1d.pc instead of variables.
     echo libdir=%LIBS_DIR:\\=/%/lib>> "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc"
     echo includedir=%LIBS_DIR:\\=/%/include>> "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc"
     echo.>> "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc"
