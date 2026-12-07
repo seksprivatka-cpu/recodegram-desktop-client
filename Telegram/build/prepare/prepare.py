@@ -881,6 +881,18 @@ release:
     meson install -C builddir-release
 win:
     copy %LIBS_DIR%\\local\\lib\\libdav1d.a %LIBS_DIR%\\local\\lib\\dav1d.lib
+    rem RecodeGram: dav1d meson build has no pkg-config on PATH and does not
+    rem install dav1d.pc, but FFmpeg configure needs it to detect dav1d >= 1.0.0.
+    if not exist "%LIBS_DIR%\\local\\lib\\pkgconfig" mkdir "%LIBS_DIR%\\local\\lib\\pkgconfig"
+    echo prefix=%LIBS_DIR:\\=/%/local> "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc"
+    echo libdir=${prefix}/lib>> "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc"
+    echo includedir=${prefix}/include>> "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc"
+    echo.>> "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc"
+    echo Name: dav1d>> "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc"
+    echo Description: dav1d>> "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc"
+    echo Version: 1.5.4>> "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc"
+    echo Libs: -L${libdir} -ldav1d>> "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc"
+    echo Cflags: -I${includedir}>> "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc"
     deactivate
 mac:
     buildOneArch() {
