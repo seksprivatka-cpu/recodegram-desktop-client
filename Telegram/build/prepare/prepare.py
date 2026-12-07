@@ -887,14 +887,14 @@ win:
     echo prefix=%LIBS_DIR:\\=/%/local> "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc"
     rem RecodeGram: prepare.py rejects dollar-brace syntax in commands, so
     rem write absolute paths via LIBS_DIR into dav1d.pc instead of variables.
-    echo libdir=%LIBS_DIR:\\=/%/lib>> "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc"
-    echo includedir=%LIBS_DIR:\\=/%/include>> "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc"
+    echo libdir=%LIBS_DIR:\\=/%/local/lib>> "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc"
+    echo includedir=%LIBS_DIR:\\=/%/local/include>> "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc"
     echo.>> "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc"
     echo Name: dav1d>> "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc"
     echo Description: dav1d>> "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc"
     echo Version: 1.5.4>> "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc"
-    echo Libs: -L%LIBS_DIR:\\=/%/lib -ldav1d>> "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc"
-    echo Cflags: -I%LIBS_DIR:\\=/%/include>> "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc"
+    echo Libs: -L%LIBS_DIR:\\=/%/local/lib -ldav1d>> "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc"
+    echo Cflags: -I%LIBS_DIR:\\=/%/local/include>> "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc"
     deactivate
 mac:
     buildOneArch() {
