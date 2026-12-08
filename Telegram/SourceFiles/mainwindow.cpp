@@ -188,15 +188,19 @@ void MainWindow::installRecodeGramAssistant() {
 void MainWindow::rgOpenAssistant() {
 	auto dialog = new QDialog(this);
 	dialog->setWindowTitle(QString::fromUtf8("\xD0\xA0\xD0\xB5\xD0\xBA\xD0\xBE\xD0\xB4\xD0\x93\xD1\x80\xD0\xB0\xD0\xBC\xD1\x87\xD0\xB8\xD0\xBA\x20\xE2\x80\x94\x20\xD0\x98\xD0\x98\x2D\xD0\xBF\xD0\xBE\xD0\xBC\xD0\xBE\xD1\x89\xD0\xBD\xD0\xB8\xD0\xBA"));
-	dialog->setMinimumWidth(460);
+	dialog->setFixedWidth(340);
+	dialog->setContentsMargins(0, 0, 0, 0);
 	dialog->setStyleSheet(
 		"QDialog { background: #0E1621; color: white; }"
 		"QLabel { color: white; }"
-		"QLineEdit { background: #1B2838; color: white; border-radius: 8px; padding: 8px; }"
-		"QPushButton { background: #5B8DEF; color: white; border-radius: 8px; padding: 8px 16px; }");
+		"QLineEdit { background: #16222E; color: white; border-radius: 6px; padding: 5px 8px; font-size: 12px; }"
+		"QPushButton { background: #5B8DEF; color: white; border-radius: 6px; padding: 5px 10px; font-size: 12px; }");
 	auto layout = new QVBoxLayout(dialog);
+	layout->setContentsMargins(10, 8, 10, 10);
+	layout->setSpacing(6);
 	auto hint = new QLabel(QString::fromUtf8("\xF0\x9F\xA6\x86\x20\xD0\x98\xD0\x98\x2D\xD0\xBF\xD0\xBE\xD0\xBC\xD0\xBE\xD1\x89\xD0\xBD\xD0\xB8\xD0\xBA\x20\xC2\xB7\x20\xD0\xBD\xD0\xB0\x20\xD1\x81\xD0\xB2\xD1\x8F\xD0\xB7\xD0\xB8\x20\x32\x34\x2F\x37\x0A\xD0\xA1\xD0\xBF\xD1\x80\xD0\xBE\xD1\x81\xD0\xB8\x20\xD0\xBC\xD0\xB5\xD0\xBD\xD1\x8F\x20\xD1\x87\xD1\x82\xD0\xBE\x20\xD1\x83\xD0\xB3\xD0\xBE\xD0\xB4\xD0\xBD\xD0\xBE"), dialog);
 	hint->setWordWrap(true);
+	hint->setStyleSheet("QLabel { color: #8C9AA8; font-size: 11px; }");
 	auto edit = new QLineEdit(dialog);
 	edit->setPlaceholderText(QString::fromUtf8("\xD0\x9D\xD0\xB0\xD0\xBF\xD0\xB8\xD1\x88\xD0\xB8\x20\xD0\xB2\xD0\xBE\xD0\xBF\xD1\x80\xD0\xBE\xD1\x81\xE2\x80\xA6"));
 	auto send = new QPushButton(QString::fromUtf8("\xD0\x9E\xD1\x82\xD0\xBF\xD1\x80\xD0\xB0\xD0\xB2\xD0\xB8\xD1\x82\xD1\x8C"), dialog);
@@ -204,7 +208,7 @@ void MainWindow::rgOpenAssistant() {
 	answer->setWordWrap(true);
 	answer->setStyleSheet(
 		"QLabel { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #7B61FF, stop:1 #3D8BFF);"
-		" color: white; border-radius: 12px; padding: 12px; }");
+		" color: white; border-radius: 8px; padding: 8px; font-size: 12px; }");
 	layout->addWidget(hint);
 	layout->addWidget(edit);
 	layout->addWidget(send);
