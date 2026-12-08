@@ -1229,7 +1229,7 @@ depends:patches/build_ffmpeg_win.sh
     rem RecodeGram: libdav1d is optional (native av1 + hardware AV1 decode remain).
     rem Its pkg-config file is not detectable on this MSYS toolchain, so drop the
     rem libdav1d flags from the upstream configure script before running it.
-    python -c "p='../patches/build_ffmpeg_win.sh';s=open(p,newline='').read();s=s.replace('--enable-libdav1d','').replace('--enable-decoder=libdav1d','');open(p,'w',newline='').write(s)"
+    python -c "p='../patches/build_ffmpeg_win.sh';s=open(p,newline='').read();s=s.replace('--enable-libdav1d','').replace('--enable-decoder=libdav1d','').replace('--enable-libopenh264','');open(p,'w',newline='').write(s)"
     rem RecodeGram: meson writes D:/... prefixes into .pc files; MSYS pkg-config
     rem cannot resolve them. Normalize every .pc file before FFmpeg configure.
     python "%GITHUB_WORKSPACE%\\Telegram\\build\\prepare\\fix_pc_paths.py"
