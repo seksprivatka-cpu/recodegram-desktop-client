@@ -3049,6 +3049,9 @@ if (NOT DESKTOP_APP_DISABLE_AUTOUPDATE AND NOT build_macstore AND NOT build_wins
         )
         target_include_directories(Updater PRIVATE ${lib_base_loc})
         if (MSVC)
+            # updater_win.cpp uses wcscpy for registry strings and warnings are
+            # errors in this build; silence the CRT deprecation (C4996).
+            target_compile_definitions(Updater PRIVATE _CRT_SECURE_NO_WARNINGS)
             target_link_libraries(Updater
             PRIVATE
                 delayimp
@@ -3104,6 +3107,10 @@ if (NOT DESKTOP_APP_DISABLE_AUTOUPDATE AND NOT build_macstore AND NOT build_wins
             desktop-app::external_auto_updates
             desktop-app::external_openssl
         )
+
+        # This fork has no DesktopPrivate signing keys. Build the packer with
+        # its empty stubs instead of including the missing private headers.
+        target_compile_definitions(Packer PRIVATE PACKER_DISABLE_PRIVATE)
 
         if (DESKTOP_APP_USE_PACKAGED)
             target_compile_definitions(Packer PRIVATE PACKER_USE_PACKAGED)
