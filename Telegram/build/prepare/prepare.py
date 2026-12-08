@@ -1230,6 +1230,9 @@ depends:patches/build_ffmpeg_win.sh
     rem Its pkg-config file is not detectable on this MSYS toolchain, so drop the
     rem libdav1d flags from the upstream configure script before running it.
     python -c "p='../patches/build_ffmpeg_win.sh';s=open(p,newline='').read();s=s.replace('--enable-libdav1d','').replace('--enable-decoder=libdav1d','');open(p,'w',newline='').write(s)"
+    rem RecodeGram: meson writes D:/... prefixes into .pc files; MSYS pkg-config
+    rem cannot resolve them. Normalize every .pc file before FFmpeg configure.
+    python "%ROOT_DIR%\\Telegram\\build\\prepare\\fix_pc_paths.py"
     bash ../patches/build_ffmpeg_win.sh
 mac:
     export PKG_CONFIG_PATH=$USED_PREFIX/lib/pkgconfig
