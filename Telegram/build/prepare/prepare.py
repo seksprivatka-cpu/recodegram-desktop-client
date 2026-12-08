@@ -1231,6 +1231,7 @@ depends:patches/build_ffmpeg_win.sh
     rem decoders and route configure through a shim that reports the three
     rem actually enabled external libs (ffnvcodec, opus, vpx).
     python "%GITHUB_WORKSPACE%\\Telegram\\build\\prepare\\fix_ffmpeg_pkgconfig.py"
+    SET MSYSTEM=MINGW64
     bash ../patches/build_ffmpeg_win.sh
 mac:
     export PKG_CONFIG_PATH=$USED_PREFIX/lib/pkgconfig

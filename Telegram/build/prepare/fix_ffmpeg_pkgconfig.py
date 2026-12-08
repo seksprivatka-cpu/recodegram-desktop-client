@@ -33,9 +33,9 @@ patched = (original
            .replace('--enable-libopenh264', ''))
 
 unix_libs = re.sub(r'\b([A-Za-z]):[\\/](?![\\/])', lambda m: '/' + m.group(1).lower() + '/', libs_dir).replace('\\', '/')
-shim_path = unix_libs + '/local/bin/pkg-config-shim'
 shim_dir = os.path.join(libs_dir, 'local', 'bin')
 os.makedirs(shim_dir, exist_ok=True)
+shim_path = unix_libs + '/local/bin/pkg-config'
 
 shim = """#!/bin/sh
 # RecodeGram pkg-config shim for FFmpeg (only enabled external libs).
@@ -98,20 +98,22 @@ esac
 exit 0
 """ % unix_libs
 
-shim_file = os.path.join(shim_dir, 'pkg-config-shim')
+shim_file = os.path.join(shim_dir, 'pkg-config')
 with open(shim_file, 'w', encoding='utf-8', newline='\n') as file:
     file.write(shim)
 os.chmod(shim_file, 0o755)
 
-# Route FFmpeg's configure through the shim. The checkout on Windows uses
-# CRLF, so match the configure line without relying on its line ending.
-anchor = './configure --prefix=$FullScriptPath/../local $ARCH_PARAM \\'
+# Route FFmpeg's configure through the shim by putting it first on PATH.
+# (Passing --pkg-config= with a unix path makes FFmpeg's configure misdetect
+# the host as native MSYS and die.) The checkout on Windows may use CRLF.
+anchor = 'set -e'
 if anchor not in patched:
-    raise SystemExit('configure anchor not found in build_ffmpeg_win.sh')
+    raise SystemExit('set -e anchor not found in build_ffmpeg_win.sh')
 line_end = '\r\n' if '\r\n' in patched else '\n'
 patched = patched.replace(
     anchor,
-    anchor + line_end + '--pkg-config=%s \\%s' % (shim_path, line_end),
+    'set -e' + line_end +
+    'export PATH="%s:$PATH"' % (unix_libs + '/local/bin') + line_end,
     1,
 )
 
