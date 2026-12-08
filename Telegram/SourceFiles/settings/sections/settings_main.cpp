@@ -656,7 +656,7 @@ void BuildHelpSection(SectionBuilder &builder) {
 	builder.addSkip();
 	builder.addButton({
 		.id = u"main/owpengram-github"_q,
-		.title = rpl::single(u"OwpenGram"_q),
+		.title = rpl::single(u"RecodeGram"_q),
 		.icon = { &st::menuIconGithub },
 		.onClick = [] {
 			UrlClickHandler::Open(
