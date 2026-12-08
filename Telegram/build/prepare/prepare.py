@@ -1232,7 +1232,7 @@ depends:patches/build_ffmpeg_win.sh
     python -c "p='../patches/build_ffmpeg_win.sh';s=open(p,newline='').read();s=s.replace('--enable-libdav1d','').replace('--enable-decoder=libdav1d','');open(p,'w',newline='').write(s)"
     rem RecodeGram: meson writes D:/... prefixes into .pc files; MSYS pkg-config
     rem cannot resolve them. Normalize every .pc file before FFmpeg configure.
-    python "%ROOT_DIR%\\Telegram\\build\\prepare\\fix_pc_paths.py"
+    python "%GITHUB_WORKSPACE%\\Telegram\\build\\prepare\\fix_pc_paths.py"
     bash ../patches/build_ffmpeg_win.sh
 mac:
     export PKG_CONFIG_PATH=$USED_PREFIX/lib/pkgconfig
