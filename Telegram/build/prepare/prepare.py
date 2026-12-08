@@ -881,24 +881,21 @@ release:
     meson install -C builddir-release
 win:
     copy %LIBS_DIR%\\local\\lib\\libdav1d.a %LIBS_DIR%\\local\\lib\\dav1d.lib
-    rem RecodeGram: dav1d meson build has no pkg-config on PATH and does not
-    rem install dav1d.pc, but FFmpeg configure needs it to detect dav1d >= 1.0.0.
+    rem RecodeGram: FFmpeg's pkg-config is the msys64 one, which needs unix-style
+    rem /d/... paths in .pc files (the working vpx.pc uses this form too). meson's
+    rem generated dav1d.pc uses a D:/... prefix that pkg-config cannot resolve.
+    SET "RGPC=%LIBS_DIR:D:=/d%"
+    SET "RGPC=%RGPC:\\=/%"
     if not exist "%LIBS_DIR%\\local\\lib\\pkgconfig" mkdir "%LIBS_DIR%\\local\\lib\\pkgconfig"
-    echo prefix=%LIBS_DIR:\\=/%/local> "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc"
-    rem RecodeGram: prepare.py rejects dollar-brace syntax in commands, so
-    rem write absolute paths via LIBS_DIR into dav1d.pc instead of variables.
-    echo libdir=%LIBS_DIR:\\=/%/local/lib>> "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc"
-    echo includedir=%LIBS_DIR:\\=/%/local/include>> "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc"
+    echo prefix=%RGPC%/local> "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc"
+    echo libdir=%RGPC%/local/lib>> "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc"
+    echo includedir=%RGPC%/local/include>> "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc"
     echo.>> "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc"
     echo Name: dav1d>> "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc"
     echo Description: dav1d>> "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc"
     echo Version: 1.5.4>> "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc"
-    echo Libs: -L%LIBS_DIR:\\=/%/local/lib -ldav1d>> "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc"
-    echo Cflags: -I%LIBS_DIR:\\=/%/local/include>> "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc"
-    rem RecodeGram: build_ffmpeg_win.sh sets PKG_CONFIG_PATH to %LIBS_DIR%/../local/lib/pkgconfig,
-    rem so the .pc file must also be visible there, not only under win64/local.
-    if not exist "%LIBS_DIR%\\..\\local\\lib\\pkgconfig" mkdir "%LIBS_DIR%\\..\\local\\lib\\pkgconfig"
-    copy /Y "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc" "%LIBS_DIR%\\..\\local\\lib\\pkgconfig\\dav1d.pc"
+    echo Libs: -L%RGPC%/local/lib -ldav1d>> "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc"
+    echo Cflags: -I%RGPC%/local/include>> "%LIBS_DIR%\\local\\lib\\pkgconfig\\dav1d.pc"
     deactivate
 mac:
     buildOneArch() {
