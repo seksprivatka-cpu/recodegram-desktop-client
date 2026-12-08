@@ -103,14 +103,15 @@ with open(shim_file, 'w', encoding='utf-8', newline='\n') as file:
     file.write(shim)
 os.chmod(shim_file, 0o755)
 
-# Route FFmpeg's configure through the shim.
-anchor = './configure --prefix=$FullScriptPath/../local $ARCH_PARAM \\\n'
+# Route FFmpeg's configure through the shim. The checkout on Windows uses
+# CRLF, so match the configure line without relying on its line ending.
+anchor = './configure --prefix=$FullScriptPath/../local $ARCH_PARAM \\'
 if anchor not in patched:
     raise SystemExit('configure anchor not found in build_ffmpeg_win.sh')
+line_end = '\r\n' if '\r\n' in patched else '\n'
 patched = patched.replace(
     anchor,
-    './configure --prefix=$FullScriptPath/../local $ARCH_PARAM \\\n'
-    '--pkg-config=%s \\\n' % shim_path,
+    anchor + line_end + '--pkg-config=%s \\%s' % (shim_path, line_end),
     1,
 )
 
