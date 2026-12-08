@@ -52,22 +52,22 @@ jobs:
       - name: Configure
         run: |
           cd Telegram
-          call configure.bat x64 -D TDESKTOP_API_TEST=ON -D CMAKE_CONFIGURATION_TYPES=Release -D DESKTOP_APP_SPECIAL_TARGET=win64 -D DESKTOP_APP_DISABLE_AUTOUPDATE=OFF
+          call configure.bat x64 -D TDESKTOP_API_TEST=ON -D CMAKE_CONFIGURATION_TYPES=Debug -D DESKTOP_APP_SPECIAL_TARGET=win64 -D DESKTOP_APP_DISABLE_AUTOUPDATE=OFF
 
       - name: Build
         run: |
           cd Telegram
-          cmake --build ..\out --config Release --target Telegram --parallel 2
+          cmake --build ..\out --config Debug --target Telegram --parallel 2
 
       - name: Find exe
         run: |
-          dir /s /b ..\out\Release\*.exe
+          dir /s /b ..\out\Debug\*.exe
 
       - name: Upload exe
         uses: actions/upload-artifact@v4
         with:
           name: RecodeGram-Windows-exe
           path: |
-            out\Release\RecodeGram.exe
-            out\Release\Telegram.exe
+            out\Debug\RecodeGram.exe
+            out\Debug\Telegram.exe
           if-no-files-found: error
