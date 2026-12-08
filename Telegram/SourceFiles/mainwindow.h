@@ -11,6 +11,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/layers/layer_widget.h"
 
 #include <QtCore/QStringList>
+#include <QtGui/QResizeEvent>
+#include <QtWidgets/QPushButton>
 
 class MainWidget;
 
@@ -130,6 +132,8 @@ protected:
 
 private:
 	void applyInitialWorkMode();
+	void installRecodeGramAssistant();
+	void rgOpenAssistant();
 	void ensureLayerCreated();
 	void destroyLayer();
 	void raiseMediaPreview();
@@ -137,6 +141,8 @@ private:
 	void themeUpdated(const Window::Theme::BackgroundUpdate &data);
 
 	QPoint _lastMousePosition;
+
+	QPushButton *_rgDuck = { nullptr };
 
 	object_ptr<Window::PasscodeLockWidget> _passcodeLock = { nullptr };
 	object_ptr<Window::SetupEmailLockWidget> _setupEmailLock = { nullptr };
