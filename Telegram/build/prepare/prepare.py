@@ -1226,6 +1226,10 @@ winarm:
     SET "ARCH_PARAM=--arch=aarch64"
 win:
 depends:patches/build_ffmpeg_win.sh
+    rem RecodeGram: libdav1d is optional (native av1 + hardware AV1 decode remain).
+    rem Its pkg-config file is not detectable on this MSYS toolchain, so drop the
+    rem libdav1d flags from the upstream configure script before running it.
+    python -c "p='../patches/build_ffmpeg_win.sh';s=open(p,newline='').read();s=s.replace('--enable-libdav1d','').replace('--enable-decoder=libdav1d','');open(p,'w',newline='').write(s)"
     bash ../patches/build_ffmpeg_win.sh
 mac:
     export PKG_CONFIG_PATH=$USED_PREFIX/lib/pkgconfig
