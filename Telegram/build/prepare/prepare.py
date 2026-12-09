@@ -2092,7 +2092,7 @@ version: 2
 """)
 
 stage('wallet-engine', """
-version: 3
+version: 4
 depends:patches/wallet-engine.patch
 win:
     SET "GIT_LFS_SKIP_SMUDGE=1"
@@ -2103,7 +2103,7 @@ win_mac:
     cd wallet-engine
     git checkout """ + walletEngineRevision + """
     git apply ../patches/wallet-engine.patch
-    python -c "p='Cargo.toml'; s=open(p, encoding='utf-8').read().replace('1.0.229', '1.0.228'); open(p, 'w', encoding='utf-8', newline='\\n').write(s)"
+    python -c "p='Cargo.toml'; s=open(p, encoding='utf-8').read().replace('1.0.229', '1.0.230'); open(p, 'w', encoding='utf-8', newline='\\n').write(s)"
 """)
 
 # Every Rust library is built into one archive. A Rust staticlib carries its
@@ -2122,7 +2122,7 @@ win_mac:
 # flushes a cache whose generated source the CI prune had already deleted.
 # The wallet-engine patch rewrites those sources, so it is a dependency here.
 stage('tdesktop_rust', """
-version: 3.""" + tlottieRevision + '.' + walletEngineRevision + """
+version: 4.""" + tlottieRevision + '.' + walletEngineRevision + """
 depends:patches/wallet-engine.patch
 win:
     SET "RUSTUP_HOME=%THIRDPARTY_DIR%\\rust\\rustup"
