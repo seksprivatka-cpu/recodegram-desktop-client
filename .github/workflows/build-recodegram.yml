@@ -61,7 +61,7 @@ jobs:
 
       - name: Find exe
         run: |
-          dir /s /b ..\out\Debug\*.exe
+          dir /s /b out\Debug\*.exe
 
       - name: Upload exe
         uses: actions/upload-artifact@v4
