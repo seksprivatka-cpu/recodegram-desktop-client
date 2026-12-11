@@ -132,8 +132,6 @@ protected:
 
 private:
 	void applyInitialWorkMode();
-	void installRecodeGramAssistant();
-	void rgOpenAssistant();
 	void ensureLayerCreated();
 	void destroyLayer();
 	void raiseMediaPreview();
@@ -142,7 +140,6 @@ private:
 
 	QPoint _lastMousePosition;
 
-	QPushButton *_rgDuck = { nullptr };
 
 	object_ptr<Window::PasscodeLockWidget> _passcodeLock = { nullptr };
 	object_ptr<Window::SetupEmailLockWidget> _setupEmailLock = { nullptr };
