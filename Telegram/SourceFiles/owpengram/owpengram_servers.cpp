@@ -53,13 +53,13 @@ constexpr auto kOfficialDefaultPort = 2398;
 
 // Default RSA public key for the built-in self-hosted OwpenGram server.
 const auto kOfficialRsaPublicKey = u"\
------BEGIN RSA PUBLIC KEY-----\
-MIIBCgKCAQEA53Tjy+zVgYBH0y4QtSjUcKj0RwLZPZlV/hDW7LXxWZRkdTR8jvSA\
-DErIJnpeq3qTaIMxfkRJ//kgf1XHt/tH9kERB3xKRBctcUBR5ruyho6DeCi3p2pP\
-jvCzYttIVn0+cnV4sAjpzQ+V90VUbkNkYiEhasmUJ/PFTmmR5V8vMpMPG6OLRD8/\
-JJKzKPXsbHF0KdY2fRv81QptYELHosXC8CQ5BMEQ5X5X33sDyYXIEQwvKy4ZS7Yw\
-ZJlSQgrHwwOq4EHELgdJbflqY+MqvXbgD01NH57MlZlq2rgwggDy6XbgMcIelKA3\
-awUJoadggJ65n72XujrnhIanSuZmJKGs4QIDAQAB\
+-----BEGIN RSA PUBLIC KEY-----\n\
+MIIBCgKCAQEA53Tjy+zVgYBH0y4QtSjUcKj0RwLZPZlV/hDW7LXxWZRkdTR8jvSA\n\
+DErIJnpeq3qTaIMxfkRJ//kgf1XHt/tH9kERB3xKRBctcUBR5ruyho6DeCi3p2pP\n\
+jvCzYttIVn0+cnV4sAjpzQ+V90VUbkNkYiEhasmUJ/PFTmmR5V8vMpMPG6OLRD8/\n\
+JJKzKPXsbHF0KdY2fRv81QptYELHosXC8CQ5BMEQ5X5X33sDyYXIEQwvKy4ZS7Yw\n\
+ZJlSQgrHwwOq4EHELgdJbflqY+MqvXbgD01NH57MlZlq2rgwggDy6XbgMcIelKA3\n\
+awUJoadggJ65n72XujrnhIanSuZmJKGs4QIDAQAB\n\
 -----END RSA PUBLIC KEY-----"_q;
 
 [[nodiscard]] QString ServersFilePath() {
