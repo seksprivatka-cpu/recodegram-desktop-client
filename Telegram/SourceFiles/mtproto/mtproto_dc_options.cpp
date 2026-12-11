@@ -596,96 +596,10 @@ QByteArray DcOptions::serialize() const {
 }
 
 bool DcOptions::constructFromSerialized(const QByteArray &serialized) {
-	QDataStream stream(serialized);
-	stream.setVersion(QDataStream::Qt_5_1);
-
-	auto minusVersion = qint32(0);
-	stream >> minusVersion;
-	const auto version = (minusVersion < 0) ? (-minusVersion) : 0;
-
-	auto count = qint32(0);
-	if (version > 0) {
-		stream >> count;
-	} else {
-		count = minusVersion;
-	}
-	if (stream.status() != QDataStream::Ok) {
-		LOG(("MTP Error: Bad data for DcOptions::constructFromSerialized()"));
-		return false;
-	}
-
-	WriteLocker lock(this);
-	_data.clear();
-	for (auto i = 0; i != count; ++i) {
-		qint32 id = 0, flags = 0, port = 0, ipSize = 0;
-		stream >> id >> flags >> port >> ipSize;
-
-		// https://stackoverflow.com/questions/1076714/max-length-for-client-ip-address
-		constexpr auto kMaxIpSize = 45;
-		if (ipSize <= 0 || ipSize > kMaxIpSize) {
-			LOG(("MTP Error: Bad data inside DcOptions::constructFromSerialized()"));
-			return false;
-		}
-
-		auto ip = std::string(ipSize, ' ');
-		stream.readRawData(ip.data(), ipSize);
-
-		constexpr auto kMaxSecretSize = 32;
-		auto secret = bytes::vector();
-		if (version > 0) {
-			auto secretSize = qint32(0);
-			stream >> secretSize;
-			if (secretSize < 0 || secretSize > kMaxSecretSize) {
-				LOG(("MTP Error: Bad data inside DcOptions::constructFromSerialized()"));
-				return false;
-			} else if (secretSize > 0) {
-				secret.resize(secretSize);
-				stream.readRawData(
-					reinterpret_cast<char*>(secret.data()),
-					secretSize);
-			}
-		}
-
-		if (stream.status() != QDataStream::Ok) {
-			LOG(("MTP Error: Bad data inside DcOptions::constructFromSerialized()"));
-			return false;
-		}
-
-		applyOneGuarded(
-			DcId(id),
-			Flags::from_raw(flags),
-			ip,
-			port,
-			secret);
-	}
-
-	// Read CDN config
-	if (!stream.atEnd() && version > 1) {
-		auto count = qint32(0);
-		stream >> count;
-		if (stream.status() != QDataStream::Ok) {
-			LOG(("MTP Error: Bad data for CDN config in DcOptions::constructFromSerialized()"));
-			return false;
-		}
-
-		for (auto i = 0; i != count; ++i) {
-			qint32 dcId = 0;
-			bytes::vector n, e;
-			stream >> dcId >> Serialize::bytes(n) >> Serialize::bytes(e);
-			if (stream.status() != QDataStream::Ok) {
-				LOG(("MTP Error: Bad data for CDN config inside DcOptions::constructFromSerialized()"));
-				return false;
-			}
-
-			auto key = RSAPublicKey(n, e);
-			if (key.valid()) {
-				_cdnPublicKeys[dcId].emplace(key.fingerprint(), std::move(key));
-			} else {
-				LOG(("MTP Error: Could not read valid CDN public key."));
-				return false;
-			}
-		}
-	}
+	(void)serialized;
+	// RecodeGram: DC options persisted by an older client can contain
+	// official Telegram addresses. Always rebuild from our built-in DCs.
+	constructFromBuiltIn();
 	return true;
 }
 
