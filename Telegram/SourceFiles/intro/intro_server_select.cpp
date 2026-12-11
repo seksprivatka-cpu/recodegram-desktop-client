@@ -409,6 +409,14 @@ void ServerSelectWidget::activate() {
 	// no notification and no rebuild -- which is also why this is called
 	// from activate() and never from rebuildList().
 	Owpengram::RefreshServersInfo();
+
+	// RecodeGram: skip the server-selection menu entirely. Join our own server
+	// automatically; the dialog below only shows connection progress.
+	static bool autoJoinStarted = false;
+	if (!autoJoinStarted) {
+		autoJoinStarted = true;
+		proceedJoin(Owpengram::OfficialServer());
+	}
 }
 
 void ServerSelectWidget::submit() {
