@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "lang/lang_keys.h"
 #include "intro/intro_phone.h"
+#include "boxes/abstract_box.h"
 #include "boxes/owpengram_connecting_box.h"
 #include "owpengram/owpengram_servers.h"
 #include "ui/layers/generic_box.h"
