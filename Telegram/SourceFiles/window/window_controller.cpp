@@ -405,10 +405,12 @@ void Controller::clearSetupEmailLock() {
 void Controller::setupIntro(
 		Main::Account *accountBeforeIntro,
 		QPixmap oldContentCache) {
-	const auto point = Core::App().domain().maybeLastOrSomeAuthedAccount()
-		? Intro::EnterPoint::ServerSelect
-		: Intro::EnterPoint::Start;
-	_widget.setupIntro(point, accountBeforeIntro, std::move(oldContentCache));
+	// RecodeGram fork: never show the server-selection menu. A fresh login and
+	// adding another account both connect straight to the bundled fork server.
+	_widget.setupIntro(
+		Intro::EnterPoint::Start,
+		accountBeforeIntro,
+		std::move(oldContentCache));
 }
 
 void Controller::setupMain(

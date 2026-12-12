@@ -1040,7 +1040,7 @@ not_null<Ui::SlideWrap<Ui::SettingsButton>*> AccountsList::setupAdd() {
 		// so only the hard total cap blocks adding here. The Telegram free/premium
 		// limit is enforced once the user actually selects the Telegram server.
 		if (!found
-			&& domain.accounts().size() >= ::Main::Domain::kMaxTotalAccounts) {
+			&& domain.accounts().size() >= ::Main::Domain::kMaxAccountsAllowed) {
 			_controller->show(
 				Box(AccountsLimitBox, &_controller->session()));
 		} else if (newWindow) {
@@ -1167,7 +1167,7 @@ void AccountsList::rebuild() {
 	inner->resizeToWidth(_outer->width());
 
 	_addAccount->toggle(
-		(int(list.size()) < ::Main::Domain::kMaxTotalAccounts),
+		(int(list.size()) < ::Main::Domain::kMaxAccountsAllowed),
 		anim::type::instant);
 }
 

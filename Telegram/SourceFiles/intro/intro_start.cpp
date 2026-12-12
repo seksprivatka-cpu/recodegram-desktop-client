@@ -79,6 +79,14 @@ rpl::producer<> StartWidget::nextButtonFocusRequests() const {
 void StartWidget::activate() {
 	Step::activate();
 	setInnerFocus();
+
+	// RecodeGram fork: start connecting as soon as this step is shown, so the
+	// server-selection menu is never displayed and adding an account goes
+	// straight to the connecting box and phone login without an extra click.
+	if (!_autoConnectStarted) {
+		_autoConnectStarted = true;
+		crl::on_main(this, [=] { submit(); });
+	}
 }
 
 void StartWidget::setInnerFocus() {

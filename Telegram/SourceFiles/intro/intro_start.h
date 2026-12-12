@@ -33,6 +33,7 @@ public:
 	[[nodiscard]] bool hasBack() const override;
 
 private:
+	bool _autoConnectStarted = false;
 	rpl::event_stream<> _nextButtonFocusRequests;
 
 };

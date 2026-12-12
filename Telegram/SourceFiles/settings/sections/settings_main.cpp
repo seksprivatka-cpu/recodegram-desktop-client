@@ -564,16 +564,6 @@ void BuildPremiumSection(SectionBuilder &builder) {
 		.keywords = { u"work"_q, u"company"_q },
 	});
 
-	if (session->premiumCanBuy()) {
-		builder.addButton({
-			.id = u"main/send-gift"_q,
-			.title = tr::lng_settings_gift_premium(),
-			.icon = { .icon = &st::menuIconGiftPremium, .newBadge = true },
-			.onClick = [=] { Ui::ChooseStarGiftRecipient(controller); },
-			.keywords = { u"present"_q, u"send"_q },
-		});
-	}
-
 	builder.addSkip();
 }
 
@@ -590,6 +580,19 @@ protected:
 void BuildHelpSection(SectionBuilder &builder) {
 	const auto controller = builder.controller();
 	const auto session = builder.session();
+
+	// RecodeGram fork: sending a gift is always available here, even on a
+	// self-hosted server where premium cannot be bought.
+	builder.addDivider();
+	builder.addSkip();
+	builder.addButton({
+		.id = u"main/send-gift"_q,
+		.title = tr::lng_settings_gift_premium(),
+		.icon = { .icon = &st::menuIconGiftPremium, .newBadge = true },
+		.onClick = [=] { Ui::ChooseStarGiftRecipient(controller); },
+		.keywords = { u"present"_q, u"send"_q, u"gift"_q },
+	});
+	builder.addSkip();
 
 	builder.addDivider();
 	builder.addSkip();
@@ -651,21 +654,6 @@ void BuildHelpSection(SectionBuilder &builder) {
 	}
 	builder.addSkip();
 
-	// Separate block: a link to the OwpenGram project on GitHub.
-	builder.addDivider();
-	builder.addSkip();
-	builder.addButton({
-		.id = u"main/owpengram-github"_q,
-		.title = rpl::single(u"RecodeGram"_q),
-		.icon = { &st::menuIconGithub },
-		.onClick = [] {
-			UrlClickHandler::Open(
-				u"https://github.com/owpengram/owpengram-server"_q);
-		},
-		.keywords = { u"github"_q, u"source"_q, u"project"_q },
-	});
-
-	builder.addSkip();
 }
 
 void BuildValidationSuggestions(SectionBuilder &builder) {
@@ -718,7 +706,7 @@ rpl::producer<QString> Main::title() {
 
 void Main::fillTopBarMenu(const Ui::Menu::MenuCallback &addAction) {
 	const auto &list = Core::App().domain().accounts();
-	if (list.size() < ::Main::Domain::kMaxTotalAccounts) {
+	if (list.size() < ::Main::Domain::kMaxAccountsAllowed) {
 		addAction(tr::lng_menu_add_account(tr::now), [=] {
 			Core::App().setActivePrimaryWindow(&controller()->window());
 			Core::App().domain().addActivated(MTP::Environment{});

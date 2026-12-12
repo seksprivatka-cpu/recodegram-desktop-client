@@ -47,6 +47,8 @@ public:
 	// any real usage rather than removed outright, which would turn a corrupted
 	// accounts-count byte into an unbounded allocation/loop on load.
 	static constexpr auto kMaxTotalAccounts = 50;
+	// RecodeGram fork: hard cap of three accounts total, on any server.
+	static constexpr auto kMaxAccountsAllowed = 3;
 
 	explicit Domain(const QString &dataName);
 	~Domain();
