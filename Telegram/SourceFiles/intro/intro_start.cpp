@@ -8,8 +8,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "intro/intro_start.h"
 
 #include "lang/lang_keys.h"
-#include "intro/intro_server_select.h"
 #include "intro/intro_phone.h"
+#include "boxes/owpengram_connecting_box.h"
+#include "owpengram/owpengram_servers.h"
+#include "ui/layers/generic_box.h"
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/labels.h"
 #include "main/main_account.h"
@@ -35,7 +37,34 @@ StartWidget::StartWidget(
 
 void StartWidget::submit() {
 	account().destroyStaleAuthorizationKeys();
-	goNext<ServerSelectWidget>();
+
+	// Auto-connect: skip the server-selection screen entirely and connect
+	// straight to the bundled RecodeGram fork server. As soon as the
+	// connection is live, drop the user into phone-number login. A Cancel
+	// button on the connecting box always lets the user back out.
+	const auto server = Owpengram::OfficialServer();
+	Owpengram::ApplyServerToAccount(&account(), server);
+
+	const auto weak = base::make_weak(this);
+	const auto cancel = std::make_shared<Fn<void()>>();
+	const auto box = Ui::show(Box<ConnectingBox>(crl::guard(weak, [=] {
+		if (*cancel) {
+			(*cancel)();
+		}
+	})));
+	*cancel = Owpengram::WaitForServerConnection(&account(), server, crl::guard(weak, [=](bool ok) {
+		if (!weak) {
+			return;
+		}
+		if (ok) {
+			if (box) {
+				box->closeBox();
+			}
+			goNext<PhoneWidget>();
+		} else if (box) {
+			box->showFailed();
+		}
+	}));
 }
 
 rpl::producer<QString> StartWidget::nextButtonText() const {
