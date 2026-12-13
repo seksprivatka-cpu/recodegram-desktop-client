@@ -81,3 +81,17 @@ settings.local.json
 nul
 # Generated changelog page (built by CI, deployed to GitHub Pages)
 /docs/changelog/
+
+# --- RecodeGram leak guard: never stage dumps, secrets or signing material ---
+123.txt
+*_FULL_CODE.txt
+split_code.py
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+*.p8
+.env
+.env.*
+*.bak
+*.sql.gz
