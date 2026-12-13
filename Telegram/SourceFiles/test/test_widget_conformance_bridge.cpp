@@ -1302,7 +1302,7 @@ constexpr auto kControlHost = R"json([
 	link.bridge = std::vector<ConformanceBridgeCall>{
 		{
 			.method = u"openTelegramLink"_q,
-			.args = QJsonArray{ u"https://t.me/x"_q },
+			.args = QJsonArray{ u"https://r.me/x"_q },
 		},
 	};
 	const auto certified = JudgeConformanceAbsences({ good, calls }, 2);

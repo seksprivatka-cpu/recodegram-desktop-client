@@ -299,10 +299,10 @@ QString Row::generateName() {
 		u"https://"_q,
 		QString()
 	).replace(
-		u"t.me/+"_q,
+		u"r.me/+"_q,
 		QString()
 	).replace(
-		u"t.me/joinchat/"_q,
+		u"r.me/joinchat/"_q,
 		QString()
 	);
 }

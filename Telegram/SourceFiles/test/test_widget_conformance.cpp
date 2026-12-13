@@ -3846,7 +3846,7 @@ void CheckTallies(const ConformanceState &state, const Tallies &tallies) {
 		absences.telegramLinks.certified,
 		Prefixed(u"no host accepted an openTelegramLink call: no scripted "
 			u"action asks for one, and it would leave the bubble through the "
-			u"app's t.me route"_q),
+			u"app's r.me route"_q),
 		u"accepted=[%1] %2"_q.arg(
 			tallies.telegramLinks.join(u"; "_q),
 			AbsenceText(absences.telegramLinks)));

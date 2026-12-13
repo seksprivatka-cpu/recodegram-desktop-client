@@ -1341,7 +1341,16 @@ void Application::registerWindowActivation(not_null<QWidget*> window) {
 }
 
 bool Application::openLocalUrl(const QString &url, QVariant context) {
-	const auto urlTrimmed = url.trimmed();
+	auto urlTrimmed = url.trimmed();
+	// RecodeGram: rg:// и r.me — алиасы tg:// и t.me. Приводим к каноническим
+	// схемам, чтобы дальше работали все стандартные обработчики.
+	if (urlTrimmed.startsWith(u"rg://"_q, Qt::CaseInsensitive)) {
+		urlTrimmed = u"tg://"_q + urlTrimmed.mid(6);
+	} else if (urlTrimmed.startsWith(u"rg:"_q, Qt::CaseInsensitive)) {
+		urlTrimmed = u"tg:"_q + urlTrimmed.mid(3);
+	}
+	urlTrimmed.replace(u"://www.r.me"_q, u"://t.me"_q, Qt::CaseInsensitive);
+	urlTrimmed.replace(u"://r.me"_q, u"://t.me"_q, Qt::CaseInsensitive);
 
 	// owpg://oauth?token=... and owpg://resolve?domain=oauth&startapp=... are
 	// command-style links (mirroring tg://oauth / tg://resolve), not the

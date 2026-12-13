@@ -326,7 +326,7 @@ void SelfPublicationCoincidences() {
 	const auto negatives = QStringList{
 		u"Li counter=7 timing=7p coordinates=7 request_id=7 id=7"_q,
 		u"audit_example_handle_extra xaudit_example_handle audit_example_hand"_q,
-		u"https://t.me/audit_example_handle_extra /audit_example_handle_suffix/"_q,
+		u"https://r.me/audit_example_handle_extra /audit_example_handle_suffix/"_q,
 		u"audit_example_handle\u0301 \u03B1audit_example_handle"_q,
 		u"+155512345678 suffix=5551234567 phone=155512345678"_q,
 		u"+1555123456 x+15551234567 +15551234567x _+15551234567"_q,
@@ -390,7 +390,7 @@ void SelfPublicationPresentations() {
 	};
 	const auto isolated = std::vector<Presentation>{
 		{ u"display"_q, u"Li Syntheticriver"_q, { .profiles = 1 } },
-		{ u"username"_q, u"https://t.me/audit_example_handle"_q,
+		{ u"username"_q, u"https://r.me/audit_example_handle"_q,
 			{ .usernames = 1 } },
 		{ u"phone"_q, u"+1 (555) 123-4567"_q, { .phones = 1 } },
 		{ u"user id"_q, u"user_id: 7"_q, { .userIds = 1 } },
@@ -417,12 +417,12 @@ void SelfPublicationPresentations() {
 	const auto spellings = QStringList{
 		u"audit_example_handle"_q,
 		u"@AUDIT_EXAMPLE_HANDLE"_q,
-		u"t.me/audit_example_handle"_q,
-		u"http://t.me/audit_example_handle"_q,
-		u"https://t.me/audit_example_handle"_q,
+		u"r.me/audit_example_handle"_q,
+		u"http://r.me/audit_example_handle"_q,
+		u"https://r.me/audit_example_handle"_q,
 		u"http://telegram.me/audit_example_handle"_q,
 		u"https://telegram.me/audit_example_handle"_q,
-		u"tg://resolve?domain=audit_example_handle"_q,
+		u"rg://resolve?domain=audit_example_handle"_q,
 		u"/synthetic/screenshots/audit_example_handle/image.png"_q,
 	};
 	for (auto i = 0; i < spellings.size(); ++i) {
@@ -1348,7 +1348,7 @@ void SelfPublicationOutput() {
 	const auto clean = RunFixture(cleanFixture, OutputIdentity());
 	auto dirtyFixture = cleanFixture;
 	Inject(dirtyFixture, SecrecyClass::TestLog,
-		u"https://t.me/"_q + OutputIdentity().username);
+		u"https://r.me/"_q + OutputIdentity().username);
 	const auto dirty = RunFixture(dirtyFixture, OutputIdentity());
 	auto refusedFixture = cleanFixture;
 	refusedFixture.planted.clear();

@@ -739,7 +739,7 @@ asked for), the copied `--attacks` scan discriminates
 widget leaked a URL into its validated ops, no scan gap, every run's hosts
 finished before its final reading, no host accepted an `openTelegramLink`
 call (no scripted action asks for one, and it would leave the bubble through
-the app's t.me route), and `CheckNoBlockedLaunches`.
+the app's r.me route), and `CheckNoBlockedLaunches`.
 
 The three absences (no leak, no scan gap, no accepted `openTelegramLink`)
 pass only over readings that cover every selected run

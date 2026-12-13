@@ -471,7 +471,7 @@ bool UiIntegration::handleUrlClick(
 	if (UrlClickHandler::IsEmail(url)) {
 		File::OpenEmailLink(url);
 		return true;
-	} else if (local.startsWith(u"tg://"_q, Qt::CaseInsensitive)
+	} else if (local.startsWith(u"rg://"_q, Qt::CaseInsensitive)
 		|| local.startsWith(u"owpg://"_q, Qt::CaseInsensitive)) {
 		Core::App().openLocalUrl(local, context);
 		return true;

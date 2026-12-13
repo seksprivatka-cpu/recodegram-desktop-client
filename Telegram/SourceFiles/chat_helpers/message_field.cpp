@@ -601,7 +601,7 @@ auto InitMessageFieldHandlers(MessageFieldHandlersArgs &&args)
 }
 
 [[nodiscard]] bool IsGoodFactcheckUrl(QStringView url) {
-	return url.startsWith(u"t.me/"_q) || url.startsWith(u"https://t.me/"_q);
+	return url.startsWith(u"r.me/"_q) || url.startsWith(u"https://r.me/"_q);
 }
 
 [[nodiscard]] Fn<bool(

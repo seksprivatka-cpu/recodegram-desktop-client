@@ -781,12 +781,12 @@ rpl::producer<QString> GiftServiceBox::button() {
 ClickHandlerPtr GiftServiceBox::createViewLink() {
 	// OwpenGram: on a self-hosted account this is owpg://<host>/nft/<slug>,
 	// so the gift opens on the server it belongs to instead of hitting the
-	// official-Telegram tg:// guard.
+	// official-Telegram rg:// guard.
 	const auto &slug = _data.unique->slug;
 	return std::make_shared<UrlClickHandler>(Core::SameServerLink(
 		&_parent->history()->session(),
 		u"nft/"_q + slug,
-		u"tg://nft?slug="_q + slug));
+		u"rg://nft?slug="_q + slug));
 }
 
 int GiftServiceBox::buttonSkip() {

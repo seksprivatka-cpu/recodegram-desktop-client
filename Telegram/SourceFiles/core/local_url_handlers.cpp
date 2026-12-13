@@ -2168,6 +2168,14 @@ QString TryConvertUrlToLocal(QString url) {
 	if (url.size() > 8192) {
 		url = url.mid(0, 8192);
 	}
+	// RecodeGram: rg:// и r.me — алиасы tg:// и t.me.
+	if (url.startsWith(u"rg://"_q, Qt::CaseInsensitive)) {
+		url = u"tg://"_q + url.mid(6);
+	} else if (url.startsWith(u"rg:"_q, Qt::CaseInsensitive)) {
+		url = u"tg:"_q + url.mid(3);
+	}
+	url.replace(u"://www.r.me"_q, u"://t.me"_q, Qt::CaseInsensitive);
+	url.replace(u"://r.me"_q, u"://t.me"_q, Qt::CaseInsensitive);
 	if (url.startsWith(u"tc://"_q, Qt::CaseInsensitive)) {
 		const auto query = url.indexOf('?');
 		return u"tg://sendgrams?startapp="_q

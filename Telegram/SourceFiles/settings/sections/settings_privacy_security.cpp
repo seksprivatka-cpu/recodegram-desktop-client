@@ -707,7 +707,7 @@ void BuildSecuritySection(
 			.label = std::move(loginEmailLabel),
 			.onClick = [=] {
 				// Navigate to the section directly instead of firing a fake
-				// tg:// URL just to trigger internal routing (the previous
+				// rg:// URL just to trigger internal routing (the previous
 				// approach): that URL scheme is meant for genuine external
 				// links and gets caught by Core::Application's
 				// official-Telegram guard, which has nothing to do with

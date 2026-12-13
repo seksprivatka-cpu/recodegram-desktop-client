@@ -139,7 +139,7 @@ constexpr auto kReminderSetToastDuration = 4 * crl::time(1000);
 		u"telegram.dog"_q,
 		u"telegram.me"_q,
 		u"telegram.org"_q,
-		u"t.me"_q,
+		u"r.me"_q,
 		u"telegra.ph"_q,
 		u"te.legra.ph"_q,
 		u"graph.org"_q,
@@ -514,7 +514,7 @@ void HiddenUrlClickHandler::Open(QString url, QVariant context) {
 		return;
 	}
 
-	if (url.startsWith(u"tg://"_q, Qt::CaseInsensitive)
+	if (url.startsWith(u"rg://"_q, Qt::CaseInsensitive)
 		|| url.startsWith(u"owpg://"_q, Qt::CaseInsensitive)
 		|| url.startsWith(u"internal:"_q, Qt::CaseInsensitive)) {
 		UrlClickHandler::Open(url, QVariant::fromValue([&] {
@@ -685,7 +685,7 @@ void BotGameUrlClickHandler::onClick(ClickContext context) const {
 		: nullptr;
 	const auto media = item ? item->media() : nullptr;
 	const auto game = media ? media->game() : nullptr;
-	if (url.startsWith(u"tg://"_q, Qt::CaseInsensitive)
+	if (url.startsWith(u"rg://"_q, Qt::CaseInsensitive)
 		|| url.startsWith(u"owpg://"_q, Qt::CaseInsensitive)
 		|| Core::IsGetPremiumLocalUrl(url)
 		|| !_bot

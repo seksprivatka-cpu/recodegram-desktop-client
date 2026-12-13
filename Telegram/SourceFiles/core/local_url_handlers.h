@@ -48,7 +48,7 @@ struct LocalUrlHandler {
 
 // OwpenGram: a link the client builds itself for an object that lives on this
 // session's own server. On a self-hosted account it is
-// owpg://<link-host>/<meRest> (the t.me-style path, e.g. "nft/<slug>"), routed
+// owpg://<link-host>/<meRest> (the r.me-style path, e.g. "nft/<slug>"), routed
 // back to that same server and never mistaken for official Telegram; on an
 // official Telegram account it is the stock tgUrl.
 [[nodiscard]] QString SameServerLink(

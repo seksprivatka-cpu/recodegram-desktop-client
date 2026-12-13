@@ -620,7 +620,7 @@ void SetupRows(
 	) | rpl::map([
 		placeholder = session->createInternalLink(u"username"_q)
 	](const QString &label, bool empty) {
-		// Use the server's link prefix (me_url_prefix), not a hardcoded t.me.
+		// Use the server's link prefix (me_url_prefix), not a hardcoded r.me.
 		return empty ? placeholder : label;
 	});
 	auto usernameValue = rpl::combine(
@@ -1197,7 +1197,7 @@ void BuildInformationSection(SectionBuilder &builder) {
 		return SearchEntry{
 			.id = u"edit/username"_q,
 			.title = tr::lng_settings_username_label(tr::now),
-			.keywords = { u"username"_q, u"link"_q, u"t.me"_q },
+			.keywords = { u"username"_q, u"link"_q, u"r.me"_q },
 		};
 	});
 	builder.add(nullptr, [] {
