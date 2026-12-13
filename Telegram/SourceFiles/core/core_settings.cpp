@@ -296,8 +296,8 @@ Settings::Settings()
 , _floatPlayerCorner(RectPart::TopRight)
 , _dialogsWithChatWidthRatio(DefaultDialogsWidthRatio())
 , _dialogsNoChatWidthRatio(DefaultDialogsWidthRatio())
-, _videoQuality({ .height = kInitialVideoQuality })
-, _recodeDuckEnabled(readPref<bool>(kRecodeDuckEnabledKey, false)) {
+, _recodeDuckEnabled(readPref<bool>(kRecodeDuckEnabledKey, false))
+, _videoQuality({ .height = kInitialVideoQuality }) {
 }
 
 Settings::~Settings() = default;

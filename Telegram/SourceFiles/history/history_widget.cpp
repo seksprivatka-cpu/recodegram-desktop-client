@@ -281,7 +281,7 @@ public:
 			_bob = (_phase < 32 ? _phase : 64 - _phase) / 8;
 			update();
 		});
-		_timer.start(70);
+		_timer.callEach(70);
 	}
 
 	void mousePressEvent(QMouseEvent *e) override {
