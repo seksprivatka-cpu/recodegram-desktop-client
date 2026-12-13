@@ -23,6 +23,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "boxes/star_gift_box.h"
 #include "boxes/username_box.h"
 #include "core/application.h"
+#include "core/core_settings.h"
 #include "core/click_handler_types.h"
 #include "data/components/credits.h"
 #include "data/components/promo_suggestions.h"
@@ -456,6 +457,23 @@ void BuildSectionButtons(SectionBuilder &builder) {
 		},
 		.keywords = { u"battery"_q, u"animations"_q, u"power"_q, u"saving"_q },
 	});
+
+	// RecodeGram: уточка-компаньон поверх чата.
+	const auto recodeDuck = builder.addButton({
+		.id = u"main/recode_duck"_q,
+		.title = tr::lng_settings_recode_duck(),
+		.icon = { &st::menuIconGiftPremium },
+		.toggled = rpl::single(Core::App().settings().recodeDuckEnabled()),
+		.keywords = { u"duck"_q, u"recodegram"_q, u"companion"_q },
+	});
+	if (recodeDuck) {
+		recodeDuck->toggledValue(
+		) | rpl::filter([](bool checked) {
+			return checked != Core::App().settings().recodeDuckEnabled();
+		}) | rpl::on_next([](bool checked) {
+			Core::App().settings().setRecodeDuckEnabled(checked);
+		}, recodeDuck->lifetime());
+	}
 
 	builder.addButton({
 		.id = u"main/language"_q,

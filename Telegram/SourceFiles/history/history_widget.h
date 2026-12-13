@@ -891,6 +891,7 @@ private:
 
 	object_ptr<HistoryView::TopBarWidget> _topBar;
 	object_ptr<Ui::ElasticScroll> _scroll;
+	std::unique_ptr<Ui::RpWidget> _recodeDuck;
 	QPointer<HistoryInner> _list;
 	base::weak_ptr<ListRevealHold> _listRevealHold;
 	History *_migrated = nullptr;

@@ -7,6 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/history_widget.h"
 
+#include <QtGui/QImage>
+
 #include "api/api_compose_with_ai.h"
 #include "api/api_editing.h"
 #include "api/api_bot.h"
@@ -254,6 +256,72 @@ const auto kPsaAboutPrefix = "cloud_lng_about_psa_";
 	});
 }
 
+// RecodeGram: уточка-компаньон, плавающая поверх чата. Не трогает список
+// сообщений — живёт отдельным дочерним виджетом HistoryWidget и перетаскивается.
+class RecodeDuckWidget final : public Ui::RpWidget {
+public:
+	RecodeDuckWidget(QWidget *parent)
+	: Ui::RpWidget(parent) {
+		_image = QImage(u":/gui/duck.png"_q);
+		resize(kSize, kSize + kBobRange);
+		setCursor(style::cur_pointer);
+		setAttribute(Qt::WA_OpaquePaintEvent, false);
+		paintRequest() | rpl::on_next([=] {
+			auto p = QPainter(this);
+			p.setRenderHint(QPainter::SmoothPixmapTransform);
+			if (!_image.isNull()) {
+				p.drawImage(QRectF(0, _bob, kSize, kSize), _image);
+			} else {
+				p.setBrush(QColor(0x7b, 0x1e, 0x3b));
+				p.drawEllipse(QRectF(0, _bob, kSize, kSize));
+			}
+		}, lifetime());
+		_timer.setCallback([=] {
+			_phase = (_phase + 1) % 64;
+			_bob = (_phase < 32 ? _phase : 64 - _phase) / 8;
+			update();
+		});
+		_timer.start(70);
+	}
+
+	void mousePressEvent(QMouseEvent *e) override {
+		if (e->button() == Qt::LeftButton && parentWidget()) {
+			_dragOffset = QCursor::pos() - parentWidget()->mapToGlobal(pos());
+			_dragging = true;
+		}
+		Ui::RpWidget::mousePressEvent(e);
+	}
+
+	void mouseMoveEvent(QMouseEvent *e) override {
+		if (_dragging && parentWidget()) {
+			const auto target = parentWidget()->mapFromGlobal(
+				QCursor::pos() - _dragOffset);
+			const auto area = parentWidget()->rect();
+			const auto maxX = area.width() - width();
+			const auto maxY = area.height() - height();
+			const auto x = target.x() < 0 ? 0 : (target.x() > maxX ? maxX : target.x());
+			const auto y = target.y() < 0 ? 0 : (target.y() > maxY ? maxY : target.y());
+			moveToLeft(x, y);
+		}
+		Ui::RpWidget::mouseMoveEvent(e);
+	}
+
+	void mouseReleaseEvent(QMouseEvent *e) override {
+		_dragging = false;
+		Ui::RpWidget::mouseReleaseEvent(e);
+	}
+
+private:
+	static constexpr int kSize = 96;
+	static constexpr int kBobRange = 8;
+	QImage _image;
+	base::Timer _timer;
+	int _phase = 0;
+	int _bob = 0;
+	bool _dragging = false;
+	QPoint _dragOffset;
+};
+
 } // namespace
 
 struct HistoryWidget::ListRevealHold final : base::has_weak_ptr {
@@ -306,6 +374,7 @@ HistoryWidget::HistoryWidget(
 , _discardRichDraft(Ui::CreateChild<Ui::IconButton>(
 	this,
 	st::historyDiscardRichDraftButton))
+, _recodeDuck(std::make_unique<RecodeDuckWidget>(this))
 , _unblock(
 	this,
 	tr::lng_unblock_button(tr::now).toUpper(),
@@ -394,6 +463,12 @@ HistoryWidget::HistoryWidget(
 
 	session().downloaderTaskFinished() | rpl::on_next([=] {
 		update();
+	}, lifetime());
+
+	// RecodeGram: показываем/скрываем уточку по настройке без перезапуска.
+	Core::App().settings().recodeDuckEnabledValue(
+	) | rpl::on_next([=](bool enabled) {
+		_recodeDuck->setVisible(enabled);
 	}, lifetime());
 
 	_scroll->setHandleTouch(false);
@@ -8437,6 +8512,14 @@ void HistoryWidget::updateControlsGeometry() {
 		if (_supportAutocomplete) {
 			_supportAutocomplete->setBoundings(_scroll->geometry());
 		}
+	}
+	if (_recodeDuck) {
+		const auto maxX = _scroll->x() + _scroll->width() - _recodeDuck->width();
+		const auto maxY = scrollAreaTop + _scroll->height() - _recodeDuck->height();
+		_recodeDuck->moveToLeft(
+			std::max(0, maxX - 16),
+			std::max(0, maxY - 16));
+		_recodeDuck->raise();
 	}
 
 	updateHistoryGeometry(

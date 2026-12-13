@@ -39,6 +39,8 @@ namespace Core {
 
 inline constexpr auto kScreenReaderModeDisabledKey
 	= "screen-reader-mode-disabled"_cs;
+inline constexpr auto kRecodeDuckEnabledKey
+	= "recode-duck-enabled"_cs;
 
 struct WindowPosition {
 	int32 moncrc = 0;
@@ -460,6 +462,17 @@ public:
 	}
 	[[nodiscard]] rpl::producer<bool> largeEmojiChanges() const {
 		return _largeEmoji.changes();
+	}
+	[[nodiscard]] bool recodeDuckEnabled() const {
+		return _recodeDuckEnabled.current();
+	}
+	[[nodiscard]] rpl::producer<bool> recodeDuckEnabledValue() const {
+		return _recodeDuckEnabled.value();
+	}
+	void setRecodeDuckEnabled(bool value) {
+		_recodeDuckEnabled = value;
+		writePref<bool>(kRecodeDuckEnabledKey, value);
+		_saveDelayed.fire({});
 	}
 	void setReplaceEmoji(bool value) {
 		_replaceEmoji = value;
@@ -1088,6 +1101,7 @@ private:
 	SettingsProxy _proxy;
 
 	rpl::variable<bool> _adaptiveForWide = true;
+	rpl::variable<bool> _recodeDuckEnabled = false;
 	bool _moderateModeEnabled = false;
 	rpl::variable<float64> _songVolume = kDefaultVolume;
 	rpl::variable<float64> _videoVolume = kDefaultVolume;
