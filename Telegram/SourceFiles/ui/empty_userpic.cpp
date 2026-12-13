@@ -21,6 +21,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtCore/QMutex>
 #include <QtSvg/QSvgRenderer>
 
+#include <algorithm>
+#include <iterator>
+
 namespace Ui {
 namespace {
 
@@ -286,6 +289,26 @@ EmptyUserpic::BgColors EmptyUserpic::UserpicColor(uint8 colorIndex) {
 		{ st::historyPeer8UserpicBg, st::historyPeer8UserpicBg2 },
 	};
 	return colors[ColorIndexToPaletteIndex(colorIndex)];
+}
+
+// RecodeGram: палитра цветов тегов чатов — стандартные 7 цветов + бордовый,
+// розовый, лаймовый, мятный, индиго и золотой. Индекс 13 = «нет тега».
+QColor EmptyUserpic::FilterTagColor(int colorIndex) {
+	static const QColor extra[] = {
+		QColor(0x7B, 0x1E, 0x3B), // бордовый
+		QColor(0xE9, 0x1E, 0x8C), // розовый
+		QColor(0x9C, 0xCC, 0x65), // лаймовый
+		QColor(0x00, 0xB0, 0xA6), // мятный
+		QColor(0x3F, 0x51, 0xB5), // индиго
+		QColor(0xC9, 0xA2, 0x27), // золотой
+	};
+	if (colorIndex == kRecodeNoFilterTag) {
+		return st::dialogsUnreadBgMuted->c;
+	}
+	if (colorIndex >= 7 && colorIndex < 7 + int(std::size(extra))) {
+		return extra[colorIndex - 7];
+	}
+	return UserpicColor(uint8(std::clamp(colorIndex, 0, 6))).color2->c;
 }
 
 void EmptyUserpic::paint(

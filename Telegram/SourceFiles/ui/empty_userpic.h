@@ -11,6 +11,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 namespace Ui {
 
+// RecodeGram: расширенная палитра цветов тегов чатов (7 стандартных +
+// 6 новых + «нет тега»).
+inline constexpr auto kRecodeFilterTagColorsCount = 14;
+inline constexpr auto kRecodeNoFilterTag = 13;
+
 class EmptyUserpic final : public base::has_weak_ptr {
 public:
 	struct BgColors {
@@ -21,6 +26,7 @@ public:
 	[[nodiscard]] static uint8 ColorIndex(uint64 id);
 	[[nodiscard]] static EmptyUserpic::BgColors UserpicColor(
 		uint8 colorIndex);
+	[[nodiscard]] static QColor FilterTagColor(int colorIndex);
 
 	[[nodiscard]] static QString ExternalName();
 	[[nodiscard]] static QString InaccessibleName();

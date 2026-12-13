@@ -513,8 +513,9 @@ void EditFilterBox(
 			const Data::ChatFilter &data,
 			Fn<void(Data::ChatFilter)> next)> saveAnd) {
 	using namespace rpl::mappers;
-	constexpr auto kColorsCount = 8;
-	constexpr auto kNoTag = kColorsCount - 1;
+	// RecodeGram: 7 стандартных + 6 новых цветов (бордовый и др.) + «нет тега».
+	constexpr auto kColorsCount = Ui::kRecodeFilterTagColorsCount;
+	constexpr auto kNoTag = Ui::kRecodeNoFilterTag;
 
 	struct State {
 		rpl::variable<Data::ChatFilter> rules;
@@ -876,8 +877,9 @@ void EditFilterBox(
 			Ui::CreateSkipWidget(colors, side),
 			st::boxRowPadding);
 		auto buttons = std::vector<not_null<UserpicBuilder::CircleButton*>>();
+		// RecodeGram: палитра с бордовым и другими новыми цветами.
 		const auto palette = [](int i) {
-			return Ui::EmptyUserpic::UserpicColor(i).color2;
+			return Ui::EmptyUserpic::FilterTagColor(i);
 		};
 		const auto upperTitle = [=] {
 			auto value = state->title.current();
@@ -886,7 +888,7 @@ void EditFilterBox(
 		};
 		state->title.changes(
 		) | rpl::on_next([=] {
-			tag->context.color = palette(state->colorIndex.current())->c;
+			tag->context.color = palette(state->colorIndex.current());
 			tag->frame = Ui::ChatsFilterTag(
 				upperTitle(),
 				tag->context);
@@ -903,7 +905,7 @@ void EditFilterBox(
 			const auto color = palette(i);
 			button->setBrush(color);
 			if (progress == 1) {
-				tag->context.color = color->c;
+				tag->context.color = color;
 				tag->frame = Ui::ChatsFilterTag(
 					upperTitle(),
 					tag->context);

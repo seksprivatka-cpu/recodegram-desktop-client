@@ -5871,8 +5871,9 @@ QImage *InnerWidget::cacheChatsFilterTag(
 	if (roundedText.empty() || colorIndex < 0) {
 		return nullptr;
 	}
-	const auto color = Ui::EmptyUserpic::UserpicColor(colorIndex).color2;
-	entry.context.color = color->c;
+	// RecodeGram: расширенная палитра цветов тегов.
+	const auto color = Ui::EmptyUserpic::FilterTagColor(colorIndex);
+	entry.context.color = color;
 	entry.context.active = active;
 	entry.context.textContext = Core::TextContext({ .session = &session() });
 	entry.frame = Ui::ChatsFilterTag(roundedText, entry.context);

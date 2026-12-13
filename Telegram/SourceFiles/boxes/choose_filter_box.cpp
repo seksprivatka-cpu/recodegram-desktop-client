@@ -76,7 +76,7 @@ namespace {
 			p.setBrush(Qt::transparent);
 			p.drawEllipse(r + Margins(st::lineWidth * 1.5));
 			p.setCompositionMode(QPainter::CompositionMode_SourceOver);
-			p.setBrush(Ui::EmptyUserpic::UserpicColor(*color).color2);
+			p.setBrush(Ui::EmptyUserpic::FilterTagColor(*color));
 			p.drawEllipse(r);
 		}
 	}

@@ -294,7 +294,7 @@ void FilterRowButton::paintEvent(QPaintEvent *e) {
 
 		if (_colorIndex) {
 			p.setPen(Qt::NoPen);
-			p.setBrush(Ui::EmptyUserpic::UserpicColor(*_colorIndex).color2);
+			p.setBrush(Ui::EmptyUserpic::FilterTagColor(*_colorIndex));
 			const auto w = height() / 3;
 			const auto rect = QRect(
 				_remove.x() - w - st::contactsCheckPosition.x(),
