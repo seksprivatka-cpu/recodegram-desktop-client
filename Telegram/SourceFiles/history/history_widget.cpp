@@ -266,6 +266,9 @@ public:
 		resize(kSize, kSize + kBobRange);
 		setCursor(style::cur_pointer);
 		setAttribute(Qt::WA_OpaquePaintEvent, false);
+		// RecodeGram: стартовая видимость берётся из сохранённой настройки,
+		// а не из состояния «виден по умолчанию» до первого изменения.
+		setVisible(Core::App().settings().recodeDuckEnabled());
 		paintRequest() | rpl::on_next([=] {
 			auto p = QPainter(this);
 			p.setRenderHint(QPainter::SmoothPixmapTransform);
@@ -282,6 +285,18 @@ public:
 			update();
 		});
 		_timer.callEach(70);
+	}
+
+	void paintEvent(QPaintEvent *e) override {
+		// Прямая отрисовка: не полагаемся только на поток paintRequest.
+		auto p = QPainter(this);
+		p.setRenderHint(QPainter::SmoothPixmapTransform);
+		if (!_image.isNull()) {
+			p.drawImage(QRectF(0, _bob, kSize, kSize), _image);
+		} else {
+			p.setBrush(QColor(0x7b, 0x1e, 0x3b));
+			p.drawEllipse(QRectF(0, _bob, kSize, kSize));
+		}
 	}
 
 	void mousePressEvent(QMouseEvent *e) override {
@@ -469,6 +484,10 @@ HistoryWidget::HistoryWidget(
 	Core::App().settings().recodeDuckEnabledValue(
 	) | rpl::on_next([=](bool enabled) {
 		_recodeDuck->setVisible(enabled);
+		if (enabled) {
+			// Иначе уточка остаётся позади области чата и не видна.
+			_recodeDuck->raise();
+		}
 	}, lifetime());
 
 	_scroll->setHandleTouch(false);

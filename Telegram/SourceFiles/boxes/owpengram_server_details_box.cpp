@@ -363,18 +363,8 @@ ServerDetailsBox::ServerDetailsBox(
 			_server.logoPath,
 			_server.isOfficial),
 		st::boxRowPadding);
-	_content->add(
-		object_ptr<DetailRow>(
-			_content,
-			tr::lng_owpengram_server_details_host(tr::now),
-			_server.host),
-		rowMargin);
-	_content->add(
-		object_ptr<DetailRow>(
-			_content,
-			tr::lng_owpengram_server_details_port(tr::now),
-			_server.port > 0 ? QString::number(_server.port) : u"—"_q),
-		rowMargin);
+	// RecodeGram: IP и порт сервера намеренно не отображаются.
+	(void)rowMargin;
 	_content->add(
 		object_ptr<DescriptionSection>(
 			_content,

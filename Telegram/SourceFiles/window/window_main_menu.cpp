@@ -848,12 +848,8 @@ void MainMenu::setupServerFooter() {
 void MainMenu::updateServerFooter() {
 	const auto server = Owpengram::CurrentServerForAccount(
 		&_controller->session().account());
-	const auto endpoint = server.host
-		+ u":"_q
-		+ QString::number(server.port);
-	_server->setMarkedText(tr::link(
-		server.name + u"\n"_q + endpoint,
-		1));
+	// RecodeGram: не показываем IP/порт сервера в клиенте.
+	_server->setMarkedText(tr::link(server.name, 1));
 }
 
 void MainMenu::resizeEvent(QResizeEvent *e) {

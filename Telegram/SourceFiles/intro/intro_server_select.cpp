@@ -83,15 +83,8 @@ ServerRow::ServerRow(
 , _join(std::move(join))
 , _logo(this)
 , _name(this, _server.name, st::introServerRowName)
-, _endpoint(
-	this,
-	tr::lng_owpengram_server_endpoint_short(
-		tr::now,
-		lt_host,
-		_server.host,
-		lt_port,
-		QString::number(_server.port)),
-	st::introServerRowEndpoint)
+// RecodeGram: не показываем IP/порт сервера.
+, _endpoint(this, QString(), st::introServerRowEndpoint)
 , _status(this, tr::lng_owpengram_server_checking(tr::now), st::introServerRowStatus)
 , _latency(this, QString(), st::introServerRowLatency)
 , _joinButton(
