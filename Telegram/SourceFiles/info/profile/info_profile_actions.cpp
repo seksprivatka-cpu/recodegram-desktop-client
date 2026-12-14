@@ -117,6 +117,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include <QtGui/QGuiApplication>
 #include <QtGui/QClipboard>
+#include <QtGui/QMouseEvent>
+#include <QtCore/QStringList>
+#include <array>
 
 namespace Info {
 namespace Profile {
@@ -124,6 +127,30 @@ namespace {
 
 constexpr auto kDay = Data::WorkingInterval::kDay;
 constexpr auto kPeerIdLinkIndex = uint16(1);
+
+// RecodeGram: decode the custom role + badge mask carried in bot_active_users.
+// Low 4 bits = role, bits 4..13 = badge flags (same layout as Android).
+QString RecodeGramBadgeText(int mask) {
+	constexpr auto roles = std::array<const char*, 5>{
+		"", "Модератор", "Админ", "Поддержка", "ТикТокер"
+	};
+	constexpr auto flags = std::array<const char*, 10>{
+		"Fake", "Scam", "+Rep", "Crypto", "Black",
+		"Major", "Hold", "Recode", "Gram", "Company"
+	};
+	QStringList parts;
+	const auto role = mask & 0xF;
+	if (role > 0 && role < int(roles.size())) {
+		parts.append(QString::fromUtf8(roles[role]));
+	}
+	const auto bits = (mask >> 4) & 0x3FF;
+	for (int i = 0; i < int(flags.size()); ++i) {
+		if (bits & (1 << i)) {
+			parts.append(QString::fromUtf8(flags[i]));
+		}
+	}
+	return parts.join(u"  "_q);
+}
 
 class DraggableUrlClickHandler final : public UrlClickHandler {
 public:
@@ -1706,6 +1733,27 @@ Section DetailsFiller::makeInfo() {
 				AddPhoneSpoilerMenu(request.menu, user);
 			};
 			phoneLabel->setContextMenuHook(hook);
+
+			// RecodeGram: tapping the phone number copies it (Android parity).
+			base::install_event_filter(phoneLabel, [=](
+					not_null<QEvent*> e) {
+				if (e->type() != QEvent::MouseButtonRelease) {
+					return base::EventFilterResult::Continue;
+				}
+				const auto mouse = static_cast<QMouseEvent*>(e.get());
+				if (mouse->button() != Qt::LeftButton) {
+					return base::EventFilterResult::Continue;
+				}
+				CopyPhoneToClipboard(PhoneOrHiddenValue(user));
+				if (const auto strong = weak.get()) {
+					strong->showToast({
+						.text = { tr::lng_profile_copy_phone(tr::now) },
+						.iconLottie = u"toast/voip_invite"_q,
+						.iconLottieSize = st::toastLottieIconSize,
+					});
+				}
+				return base::EventFilterResult::Continue;
+			}, phoneLabel->lifetime());
 		}
 		auto label = user->isBot()
 			? tr::lng_info_about_label()
@@ -1715,6 +1763,18 @@ Section DetailsFiller::makeInfo() {
 			AboutWithAdvancedValue(user));
 		setupAboutContextMenu(about.text, AboutWithAdvancedValue(user));
 		SetupAboutPeerIdDrag(about.text, user);
+
+		// RecodeGram: show the custom role/badge label under the bio.
+		const auto badgeText = RecodeGramBadgeText(
+			user->botInfo ? user->botInfo->activeUsers : 0);
+		if (!badgeText.isEmpty()) {
+			(void)addInfoOneLine(
+				tr::lng_info_about_label(),
+				rpl::single(TextWithEntities{ .text = badgeText }),
+				QString(),
+				st::infoProfileLabeledPadding,
+				st::popupMenuWithIcons);
+		}
 
 		const auto usernameLine = addInfoOneLine(
 			UsernamesSubtext(_peer, tr::lng_info_username_label()),

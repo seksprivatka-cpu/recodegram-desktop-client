@@ -291,12 +291,12 @@ void WriteRecentEmojiScopeFile(
 }
 
 Settings::Settings()
-: _sendSubmitWay(Ui::InputSubmitSettings::Enter)
+: _recodeDuckEnabled(readPref<bool>(kRecodeDuckEnabledKey, false))
+, _sendSubmitWay(Ui::InputSubmitSettings::Enter)
 , _floatPlayerColumn(Window::Column::Second)
 , _floatPlayerCorner(RectPart::TopRight)
 , _dialogsWithChatWidthRatio(DefaultDialogsWidthRatio())
 , _dialogsNoChatWidthRatio(DefaultDialogsWidthRatio())
-, _recodeDuckEnabled(readPref<bool>(kRecodeDuckEnabledKey, false))
 , _videoQuality({ .height = kInitialVideoQuality }) {
 }
 

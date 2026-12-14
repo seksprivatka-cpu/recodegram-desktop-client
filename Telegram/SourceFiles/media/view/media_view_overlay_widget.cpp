@@ -7133,10 +7133,8 @@ void OverlayWidget::updateSpeedBoost() {
 }
 
 bool OverlayWidget::saveControlLocked() const {
-	const auto story = _stories ? _stories->story() : nullptr;
-	return story
-		&& story->canDownloadIfPremium()
-		&& !story->canDownloadChecked();
+	// RecodeGram: saving stories is available for everyone.
+	return false;
 }
 
 void OverlayWidget::paintControls(

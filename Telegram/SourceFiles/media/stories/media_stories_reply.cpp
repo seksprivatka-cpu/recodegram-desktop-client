@@ -888,7 +888,7 @@ void ReplyArea::show(
 				: (can
 				|| !user
 				|| !user->requiresPremiumToWrite()
-				|| user->session().premium())
+				|| true)
 				? WriteRestriction()
 				: WriteRestriction{
 					.text = tr::lng_send_non_premium_story(tr::now),

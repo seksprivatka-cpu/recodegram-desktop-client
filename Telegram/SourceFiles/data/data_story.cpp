@@ -450,8 +450,8 @@ bool Story::canDownloadIfPremium() const {
 }
 
 bool Story::canDownloadChecked() const {
-	return _peer->isSelf()
-		|| (canDownloadIfPremium() && _peer->session().premium());
+	// RecodeGram: stories are available for everyone, no Telegram Premium.
+	return true;
 }
 
 bool Story::canShare() const {

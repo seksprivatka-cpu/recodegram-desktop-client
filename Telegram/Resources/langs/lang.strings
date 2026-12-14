@@ -2025,7 +2025,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_manage_peer_reactions_max_about" = "Limit the number of different reactions that can be added to a post, including already published ones.";
 
 "lng_manage_peer_reactions_paid" = "Enable Paid Reactions";
-"lng_manage_peer_reactions_paid_about" = "Switch this on to let your subscribers react to posts with Telegram Stars, which you will be able to withdraw as Grams. {link}";
+"lng_manage_peer_reactions_paid_about" = "Switch this on to let your subscribers react to posts with Telegram Stars, which you will be able to withdraw later as Gram (TON). {link}";
 "lng_manage_peer_reactions_paid_link" = "Learn more >";
 
 "lng_manage_peer_antispam" = "Aggressive Anti-Spam";
@@ -8425,19 +8425,19 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_channel_earn_learn_in_about" = "Telegram can display ads in your channel.";
 "lng_channel_earn_learn_bot_in_about" = "Telegram can display ads in your bot.";
 "lng_channel_earn_learn_split_subtitle" = "50:50 revenue split";
-"lng_channel_earn_learn_split_about" = "You can receive 50% of the ad revenue as rewards in TON.";
+"lng_channel_earn_learn_split_about" = "You can receive 50% of the ad revenue as rewards in Gram (TON).";
 "lng_channel_earn_learn_out_subtitle" = "Flexible withdrawals";
-"lng_channel_earn_learn_out_about" = "You can collect your TON any time.";
-"lng_channel_earn_learn_coin_title" = "What is {emoji} TON?";
-"lng_channel_earn_learn_coin_about" = "TON is a blockchain platform and cryptocurrency that Telegram uses for its high speed and low commissions on transactions. {link}";
+"lng_channel_earn_learn_out_about" = "You can collect your Gram (TON) any time.";
+"lng_channel_earn_learn_coin_title" = "What is {emoji} Gram (TON)?";
+"lng_channel_earn_learn_coin_about" = "Gram (TON) is the internal TON-based currency that RecodeGram uses for its high speed and low commissions on transactions. {link}";
 "lng_channel_earn_learn_close" = "Got it";
 "lng_channel_earn_learn_coin_link" = "https://telegram.org/blog/monetization-for-channels";
 "lng_channel_earn_chart_top_hours" = "Ad impressions";
 "lng_channel_earn_chart_revenue" = "Ad rewards";
 "lng_channel_earn_chart_overriden_detail_credits" = "Rewards in Stars";
-"lng_channel_earn_chart_overriden_detail_currency" = "Rewards in TON";
+"lng_channel_earn_chart_overriden_detail_currency" = "Rewards in Gram (TON)";
 "lng_channel_earn_chart_overriden_detail_usd" = "Rewards in USD";
-"lng_channel_earn_currency_history" = "TON Transactions";
+"lng_channel_earn_currency_history" = "Gram (TON) Transactions";
 "lng_channel_earn_credits_history" = "Stars Transactions";
 "lng_channel_earn_out_check_password_about" = "You can withdraw only if you have:";
 "lng_channel_earn_out_amount_too_small" = "The amount is too small to withdraw.";

@@ -122,8 +122,9 @@ struct State {
 					info->timer.callOnce(left * crl::time(1000));
 				}
 				if (send) {
+					// RecodeGram: Stealth Mode is available for everyone.
 					consumer.put_next(
-						State{ mode, now, premium, hasCallback });
+						State{ mode, now, premium || true, hasCallback });
 				}
 				if (left <= 0) {
 					consumer.put_done();
@@ -384,7 +385,8 @@ void AddStealthModeMenu(
 		not_null<PeerData*> peer,
 		not_null<Window::SessionController*> controller,
 		Fn<void()> onActivated) {
-	if (!peer->session().premiumPossible() || !peer->isUser()) {
+	// RecodeGram: Stealth Mode is available for everyone.
+	if (!peer->isUser()) {
 		return;
 	}
 	const auto now = base::unixtime::now();
@@ -402,7 +404,7 @@ void AddStealthModeMenu(
 					&st::storiesStealthStyleDefault,
 				});
 		},
-		((peer->session().premium() || (stealth.enabledTill > now))
+		((stealth.enabledTill > now) || true
 			? &st::menuIconStealth
 			: &st::menuIconStealthLocked));
 }
