@@ -127,6 +127,7 @@ private:
 
 	Type _type;
 	TagMode _tagMode = TagMode::None;
+	QColor _tagColor;
 	QString _tagText;
 	int _tagTextWidth = 0;
 	QString _removeText;

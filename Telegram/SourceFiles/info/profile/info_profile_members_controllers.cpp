@@ -19,6 +19,22 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_boxes.h"
 #include "styles/style_widgets.h"
 
+namespace {
+// RecodeGram: цвет тега хранится на сервере в префиксе "#RRGGBB#" строки rank.
+QColor RecodeRankColor(QString &rank) {
+	if (rank.size() >= 8 && rank.at(0) == QChar('#') && rank.at(7) == QChar('#')) {
+		bool ok = false;
+		const auto rgb = rank.mid(1, 6).toInt(&ok, 16);
+		if (ok) {
+			const QColor color((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
+			rank = rank.mid(8);
+			return color;
+		}
+	}
+	return QColor();
+}
+} // namespace
+
 namespace Info {
 namespace Profile {
 
@@ -34,12 +50,14 @@ MemberListRow::~MemberListRow() = default;
 
 void MemberListRow::setType(Type type) {
 	_type = type;
+	_tagColor = QColor();
 	_tagRipple = nullptr;
 	_removeRipple = nullptr;
 	if (_type.canAddTag) {
 		_tagMode = TagMode::AddTag;
 		_tagText = tr::lng_context_add_my_tag(tr::now);
 	} else if (!_type.rank.isEmpty()) {
+		_tagColor = RecodeRankColor(_type.rank);
 		_tagMode = (_type.rights == Rights::Admin
 			|| _type.rights == Rights::Creator)
 			? TagMode::AdminPill
@@ -360,7 +378,9 @@ void MemberListRow::paintTag(
 	const auto &pad = st::memberTagPillPadding;
 	switch (_tagMode) {
 	case TagMode::AdminPill: {
-		const auto nameColor = (_type.rights == Rights::Creator)
+		const auto nameColor = _tagColor.isValid()
+			? _tagColor
+			: (_type.rights == Rights::Creator)
 			? st::rankOwnerFg->c
 			: st::rankAdminFg->c;
 		const auto h = pillHeight();
@@ -379,17 +399,18 @@ void MemberListRow::paintTag(
 			outerWidth);
 	} break;
 	case TagMode::NormalText: {
+		const auto userColor = _tagColor.isValid() ? _tagColor : st::rankUserFg->c;
 		if (tagInteractive()) {
 			const auto h = pillHeight();
 			const auto cw = pad.left() + _tagTextWidth + pad.right();
 			const auto w = std::max(cw, h);
 			if (over) {
-				auto bgColor = st::rankUserFg->c;
+				auto bgColor = userColor;
 				bgColor.setAlphaF(0.12);
 				paintPill(p, x, y, w, bgColor);
 			}
 			if (_tagRipple) {
-				auto rippleColor = st::rankUserFg->c;
+				auto rippleColor = userColor;
 				rippleColor.setAlphaF(0.12);
 				_tagRipple->paint(
 					p, x, y, outerWidth, &rippleColor);
@@ -398,7 +419,7 @@ void MemberListRow::paintTag(
 				}
 			}
 			p.setFont(st::normalFont);
-			p.setPen(st::rankUserFg);
+			p.setPen(userColor);
 			p.drawTextLeft(
 				x + (w - _tagTextWidth) / 2,
 				y + pad.top(),
@@ -407,7 +428,7 @@ void MemberListRow::paintTag(
 				_tagTextWidth);
 		} else {
 			p.setFont(st::normalFont);
-			p.setPen(st::rankUserFg);
+			p.setPen(userColor);
 			p.drawTextLeft(
 				x, y, outerWidth, _tagText, _tagTextWidth);
 		}

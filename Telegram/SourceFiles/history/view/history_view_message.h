@@ -12,6 +12,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "iv/markdown/iv_markdown_article.h"
 #include "ui/effects/animations.h"
 
+#include <optional>
+
 class HistoryItem;
 struct HistoryMessageEdited;
 struct HistoryMessageForwarded;
@@ -146,6 +148,7 @@ struct RightBadge : RuntimeComponent<RightBadge, Element> {
 	mutable ClickHandlerPtr boostsLink;
 	int width = 0;
 	BadgeRole role = BadgeRole::User;
+	std::optional<QColor> tagColor;
 	bool overridden = false;
 	bool special = false;
 	mutable std::unique_ptr<Ui::RippleAnimation> ripple;

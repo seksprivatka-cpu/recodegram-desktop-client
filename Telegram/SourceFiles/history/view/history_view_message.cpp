@@ -75,6 +75,20 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 namespace HistoryView {
 namespace {
 
+// RecodeGram: цвет тега хранится на сервере в префиксе "#RRGGBB#" строки rank.
+std::optional<QColor> RecodeRankColor(QString &rank) {
+	if (rank.size() >= 8 && rank.at(0) == QChar('#') && rank.at(7) == QChar('#')) {
+		bool ok = false;
+		const auto rgb = rank.mid(1, 6).toInt(&ok, 16);
+		if (ok) {
+			const QColor color((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
+			rank = rank.mid(8);
+			return color;
+		}
+	}
+	return std::nullopt;
+}
+
 base::options::toggle UnlimitedMessageWidth({
 	.id = kOptionUnlimitedMessageWidth,
 	.name = "Unlimited message width",
@@ -1160,10 +1174,12 @@ void Message::refreshRightBadge() {
 		}
 		return { QString(), BadgeRole::User, false };
 	}();
+	auto rankText = text;
+	const auto tagColor = RecodeRankColor(rankText);
 	auto tagText = TextWithEntities{
-		(text.isEmpty()
+		(rankText.isEmpty()
 			? delegate()->elementAuthorRank(this)
-			: TextUtilities::RemoveEmoji(TextUtilities::SingleLine(text)))
+			: TextUtilities::RemoveEmoji(TextUtilities::SingleLine(rankText)))
 	};
 	const auto boosts = item->boostsApplied();
 	const auto needBadge = !tagText.empty() || boosts;
@@ -1178,7 +1194,8 @@ void Message::refreshRightBadge() {
 	}
 	const auto badge = Get<RightBadge>();
 	badge->role = role;
-	badge->special = special || (text.isEmpty() && !tagText.empty());
+	badge->tagColor = tagColor;
+	badge->special = special || (rankText.isEmpty() && !tagText.empty());
 	badge->tagLink = nullptr;
 	badge->ripple = nullptr;
 	if (tagText.empty()) {
@@ -2643,15 +2660,16 @@ void Message::paintFromName(
 	if (badgeWidth) {
 		p.setPen(stm->msgDateFg);
 		if (const auto badge = Get<RightBadge>()) {
-			const auto badgeColor = (badge->role == BadgeRole::Creator)
+			const auto badgeColor = badge->tagColor.value_or(
+				(badge->role == BadgeRole::Creator)
 				? st::rankOwnerFg->c
 				: (badge->role == BadgeRole::Admin)
 				? st::rankAdminFg->c
-				: st::rankUserFg->c;
+				: st::rankUserFg->c);
 			const auto badgeLeft = trect.left()
 				+ trect.width()
 				- badge->width;
-			if (badge->role != BadgeRole::User) {
+			if (badge->role != BadgeRole::User || badge->tagColor.has_value()) {
 				auto bgColor = badgeColor;
 				bgColor.setAlphaF(0.15);
 				const auto pill = ComputeBadgePillGeometry(badge);
