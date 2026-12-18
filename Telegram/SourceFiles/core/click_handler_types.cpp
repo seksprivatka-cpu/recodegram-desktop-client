@@ -446,16 +446,36 @@ QString UrlWithoutWebAuthTokens(const QString &url) {
 	return QString::fromUtf8(parsed.toEncoded());
 }
 
+// RecodeGram: a bare "r.me/nft/<slug>" link is opened inside the app by
+// Telegram clients, while "https://r.me/nft/<slug>" is treated as a regular
+// web link and opens in a browser. Android shares the bare form -- keep the
+// same form when a link is copied or shown here.
+[[nodiscard]] static QString BareRecodeUrl(QString url) {
+	if (url.startsWith(u"https://www.r.me/"_q, Qt::CaseInsensitive)) {
+		return u"www.r.me/"_q + url.mid(u"https://www.r.me/"_q.size());
+	}
+	if (url.startsWith(u"http://www.r.me/"_q, Qt::CaseInsensitive)) {
+		return u"www.r.me/"_q + url.mid(u"http://www.r.me/"_q.size());
+	}
+	if (url.startsWith(u"https://r.me/"_q, Qt::CaseInsensitive)) {
+		return u"r.me/"_q + url.mid(u"https://r.me/"_q.size());
+	}
+	if (url.startsWith(u"http://r.me/"_q, Qt::CaseInsensitive)) {
+		return u"r.me/"_q + url.mid(u"http://r.me/"_q.size());
+	}
+	return url;
+}
+
 QString HiddenUrlClickHandler::copyToClipboardText() const {
 	const auto original = originalUrl();
 	const auto originalExternal = UrlClickHandler::ExternalUrlFromInternalUrl(
 		original);
 	if (!originalExternal.isEmpty()) {
-		return originalExternal;
+		return BareRecodeUrl(originalExternal);
 	}
 	const auto value = url();
 	const auto external = UrlClickHandler::ExternalUrlFromInternalUrl(value);
-	return external.isEmpty() ? value : external;
+	return BareRecodeUrl(external.isEmpty() ? value : external);
 }
 
 QString HiddenUrlClickHandler::copyToClipboardContextItemText() const {
@@ -466,13 +486,13 @@ QString HiddenUrlClickHandler::copyToClipboardContextItemText() const {
 	const auto external = originalExternal.isEmpty()
 		? UrlClickHandler::ExternalUrlFromInternalUrl(value)
 		: originalExternal;
-	return value.isEmpty()
+	return BareRecodeUrl(value.isEmpty()
 		? QString()
 		: !value.startsWith(u"internal:"_q)
 		? UrlClickHandler::copyToClipboardContextItemText()
 		: !external.isEmpty()
 		? UrlClickHandler::copyToClipboardContextItemText()
-		: QString();
+		: QString());
 }
 
 QString HiddenUrlClickHandler::dragText() const {
@@ -571,9 +591,9 @@ void HiddenUrlClickHandler::Open(QString url, QVariant context) {
 			if (!my.show) {
 				Core::App().hideMediaView();
 			}
-			const auto displayed = parsedUrl.isValid()
+			const auto displayed = BareRecodeUrl(parsedUrl.isValid()
 				? DisplayUrlWithUnicodeHost(parsedUrl)
-				: url;
+				: url);
 			const auto suspicious = SuspiciousRanges(displayed);
 			const auto visible = ranges::all_of(suspicious, [&](
 					const SuspiciousRange &range) {
