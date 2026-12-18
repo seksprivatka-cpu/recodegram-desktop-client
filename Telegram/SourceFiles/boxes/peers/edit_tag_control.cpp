@@ -26,6 +26,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/painter.h"
 #include "ui/text/text_utilities.h"
 #include "ui/widgets/fields/input_field.h"
+#include <QPushButton>
+#include <QHBoxLayout>
+#include <algorithm>
+#include <vector>
 #include "window/section_widget.h"
 #include "window/themes/window_theme.h"
 #include "styles/style_boxes.h"
@@ -36,6 +40,68 @@ namespace {
 
 constexpr auto kRankLimit = 16;
 constexpr auto kTextLinesAlpha = 0.1;
+
+// RecodeGram: exactly the palette of Android's TagEditCell.TAG_COLORS.
+// The first entry means "default color" (no color prefix stored).
+const std::vector<QColor> &TagPalette() {
+	static const std::vector<QColor> palette = {
+		QColor(),
+		QColor(0x95, 0x5C, 0xDB),
+		QColor(0x40, 0xA9, 0x20),
+		QColor(0x1B, 0xA4, 0xED),
+		QColor(0xE2, 0x63, 0x14),
+		QColor(0xDF, 0x39, 0x55),
+		QColor(0x21, 0x8C, 0x9A),
+		QColor(0x96, 0xA2, 0xAD),
+		QColor(0x7B, 0x1E, 0x3B),
+		QColor(0xE9, 0x1E, 0x8C),
+		QColor(0x9C, 0xCC, 0x65),
+		QColor(0x00, 0xB0, 0xA6),
+		QColor(0x3F, 0x51, 0xB5),
+		QColor(0xC9, 0xA2, 0x27),
+	};
+	return palette;
+}
+
+std::optional<QColor> ParseRankColor(QString &rank) {
+	if (rank.size() >= 8
+		&& rank.at(0) == QChar('#')
+		&& rank.at(7) == QChar('#')) {
+		bool ok = false;
+		const auto rgb = rank.mid(1, 6).toInt(&ok, 16);
+		if (ok) {
+			const QColor color(
+				(rgb >> 16) & 0xFF,
+				(rgb >> 8) & 0xFF,
+				rgb & 0xFF);
+			rank = rank.mid(8);
+			return color;
+		}
+	}
+	return std::nullopt;
+}
+
+QString RankWithColor(
+		const QString &text,
+		const std::optional<QColor> &color) {
+	if (!color.has_value() || !color->isValid() || text.isEmpty()) {
+		return text;
+	}
+	const auto hex = QString::number(color->rgb() & 0xFFFFFF, 16)
+		.rightJustified(6, QChar('0')).toUpper();
+	return u"#"_q + hex + u"#"_q + text;
+}
+
+QString RankTextWithoutColor(const QString &rank) {
+	auto text = rank;
+	ParseRankColor(text);
+	return TextUtilities::RemoveEmoji(text);
+}
+
+std::optional<QColor> RankColor(const QString &rank) {
+	auto text = rank;
+	return ParseRankColor(text);
+}
 
 using namespace HistoryView;
 
@@ -361,7 +427,7 @@ EditTagControl::EditTagControl(
 	this,
 	session,
 	user,
-	TextUtilities::RemoveEmoji(currentRank),
+	RankWithColor(RankTextWithoutColor(currentRank), RankColor(currentRank)),
 	role))
 , _field(Ui::CreateChild<Ui::InputField>(
 	this,
@@ -371,7 +437,8 @@ EditTagControl::EditTagControl(
 		: role == HistoryView::BadgeRole::Creator
 		? tr::lng_owner_badge()
 		: tr::lng_rights_edit_admin_rank_name()),
-	TextUtilities::RemoveEmoji(currentRank))) {
+	RankTextWithoutColor(currentRank)))
+, _color(RankColor(currentRank)) {
 	_field->setMaxLength(kRankLimit);
 	_field->setInstantReplaces(Ui::InstantReplaces::TextOnly());
 
@@ -382,8 +449,39 @@ EditTagControl::EditTagControl(
 		if (removed != text) {
 			_field->setText(removed);
 		}
-		_preview->setTagText(_field->getLastText());
+		_preview->setTagText(RankWithColor(
+			_field->getLastText(),
+			_color));
 	}, _field->lifetime());
+
+	// RecodeGram: color swatches, matching the Android tag editor. Selecting
+	// a color is stored into the rank string and therefore visible to everyone.
+	_colorRow = Ui::CreateChild<Ui::RpWidget>(this);
+	const auto colorLayout = new QHBoxLayout(_colorRow);
+	colorLayout->setContentsMargins(0, 0, 0, 0);
+	colorLayout->setSpacing(6);
+	const auto palette = TagPalette();
+	const auto count = int(palette.size());
+	for (int i = 0; i < count; ++i) {
+		const auto button = new QPushButton(_colorRow);
+		button->setFixedSize(24, 24);
+		button->setFlat(true);
+		button->setCursor(Qt::PointingHandCursor);
+		button->setToolTip(i == 0
+			? QString::fromUtf8("Без цвета")
+			: palette[i].name().toUpper());
+		_colorButtons.push_back(button);
+		colorLayout->addWidget(button);
+		QObject::connect(button, &QPushButton::clicked, [=] {
+			_color = (i == 0) ? std::nullopt
+				: std::make_optional(palette[i]);
+			updateColorButtons();
+			_preview->setTagText(RankWithColor(
+				_field->getLastText(),
+				_color));
+		});
+	}
+	updateColorButtons();
 
 	widthValue(
 	) | rpl::on_next([=](int w) {
@@ -393,7 +491,11 @@ EditTagControl::EditTagControl(
 		_field->moveToLeft(
 			inputMargins.left(),
 			_preview->height() + st::tagPreviewInputSkip);
-		resize(w, _field->y() + _field->height());
+		_colorRow->moveToLeft(
+			inputMargins.left(),
+			_field->y() + _field->height() + 6);
+		_colorRow->resizeToWidth(w - inputMargins.left() - inputMargins.right());
+		resize(w, _colorRow->y() + _colorRow->height());
 	}, lifetime());
 
 	_preview->heightValue(
@@ -401,15 +503,41 @@ EditTagControl::EditTagControl(
 		_field->moveToLeft(
 			st::boxRowPadding.left(),
 			_preview->height() + st::tagPreviewInputSkip);
-		resize(width(), _field->y() + _field->height());
+		_colorRow->moveToLeft(
+			st::boxRowPadding.left(),
+			_field->y() + _field->height() + 6);
+		_colorRow->resizeToWidth(
+			width() - st::boxRowPadding.left() - st::boxRowPadding.right());
+		resize(width(), _colorRow->y() + _colorRow->height());
 	}, lifetime());
 }
 
 EditTagControl::~EditTagControl() = default;
 
 QString EditTagControl::currentRank() const {
-	return TextUtilities::RemoveEmoji(
+	const auto text = TextUtilities::RemoveEmoji(
 		TextUtilities::SingleLine(_field->getLastText().trimmed()));
+	return RankWithColor(text, _color);
+}
+
+void EditTagControl::updateColorButtons() {
+	const auto palette = TagPalette();
+	const auto count = std::min(int(_colorButtons.size()), int(palette.size()));
+	for (int i = 0; i < count; ++i) {
+		const auto selected = _color.has_value()
+			? (_color.value() == palette[i])
+			: (i == 0);
+		const auto color = palette[i].isValid()
+			? palette[i].name()
+			: QString::fromUtf8("#ffffff");
+		const auto border = selected
+			? QString::fromUtf8("#ffffff")
+			: color;
+		_colorButtons[i]->setStyleSheet(
+			"QPushButton { background-color: " + color + ";"
+			" border: 2px solid " + border + "; border-radius: 12px; }"
+			"QPushButton:hover { border: 2px solid #ffffff; }");
+	}
 }
 
 not_null<Ui::InputField*> EditTagControl::field() const {

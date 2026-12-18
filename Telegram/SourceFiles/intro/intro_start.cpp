@@ -10,7 +10,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "intro/intro_phone.h"
 #include "boxes/abstract_box.h"
-#include "boxes/owpengram_connecting_box.h"
 #include "owpengram/owpengram_servers.h"
 #include "ui/layers/generic_box.h"
 #include "ui/widgets/buttons.h"
@@ -39,33 +38,14 @@ StartWidget::StartWidget(
 void StartWidget::submit() {
 	account().destroyStaleAuthorizationKeys();
 
-	// Auto-connect: skip the server-selection screen entirely and connect
-	// straight to the bundled RecodeGram fork server. As soon as the
-	// connection is live, drop the user into phone-number login. A Cancel
-	// button on the connecting box always lets the user back out.
+	// RecodeGram: no "Connecting to server" popup -- applying the bundled
+	// server and going straight to the phone-number screen matches Android.
+	// The account connects in the background and phone login queues its
+	// requests until the connection is live, so nothing is lost by skipping
+	// the modal wait here.
 	const auto server = Owpengram::OfficialServer();
 	Owpengram::ApplyServerToAccount(&account(), server);
-
-	const auto weak = base::make_weak(this);
-	const auto cancel = std::make_shared<Fn<void()>>();
-	const auto box = Ui::show(Box<ConnectingBox>(crl::guard(weak, [=] {
-		if (*cancel) {
-			(*cancel)();
-		}
-	})));
-	*cancel = Owpengram::WaitForServerConnection(&account(), server, crl::guard(weak, [=](bool ok) {
-		if (!weak) {
-			return;
-		}
-		if (ok) {
-			if (box) {
-				box->closeBox();
-			}
-			goNext<PhoneWidget>();
-		} else if (box) {
-			box->showFailed();
-		}
-	}));
+	goNext<PhoneWidget>();
 }
 
 rpl::producer<QString> StartWidget::nextButtonText() const {
@@ -80,9 +60,8 @@ void StartWidget::activate() {
 	Step::activate();
 	setInnerFocus();
 
-	// RecodeGram fork: start connecting as soon as this step is shown, so the
-	// server-selection menu is never displayed and adding an account goes
-	// straight to the connecting box and phone login without an extra click.
+	// RecodeGram fork: go straight to phone login as soon as this step is
+	// shown, so no server-selection menu or connecting popup is displayed.
 	if (!_autoConnectStarted) {
 		_autoConnectStarted = true;
 		crl::on_main(this, [=] { submit(); });

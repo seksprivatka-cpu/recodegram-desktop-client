@@ -9,6 +9,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "ui/rp_widget.h"
 
+#include <QtGui/QColor>
+#include <optional>
+#include <vector>
+
 namespace Ui {
 class InputField;
 } // namespace Ui
@@ -19,6 +23,7 @@ class Session;
 
 class PeerData;
 class UserData;
+class QPushButton;
 
 namespace HistoryView {
 enum class BadgeRole : uchar;
@@ -44,7 +49,12 @@ public:
 private:
 	class PreviewWidget;
 
+	void updateColorButtons();
+
 	not_null<PreviewWidget*> _preview;
 	not_null<Ui::InputField*> _field;
+	Ui::RpWidget *_colorRow = nullptr;
+	std::vector<QPushButton*> _colorButtons;
+	std::optional<QColor> _color;
 
 };

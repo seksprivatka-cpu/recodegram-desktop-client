@@ -2176,6 +2176,14 @@ QString TryConvertUrlToLocal(QString url) {
 	}
 	url.replace(u"://www.r.me"_q, u"://t.me"_q, Qt::CaseInsensitive);
 	url.replace(u"://r.me"_q, u"://t.me"_q, Qt::CaseInsensitive);
+	// RecodeGram: bare "r.me/..." links (no scheme) came from the fork's
+	// internalLinksDomain and used to reach the external browser as-is,
+	// where r.me does not resolve. Map them to the real t.me too.
+	if (url.startsWith(u"www.r.me/"_q, Qt::CaseInsensitive)) {
+		url = u"t.me/"_q + url.mid(9);
+	} else if (url.startsWith(u"r.me/"_q, Qt::CaseInsensitive)) {
+		url = u"t.me/"_q + url.mid(5);
+	}
 	if (url.startsWith(u"tc://"_q, Qt::CaseInsensitive)) {
 		const auto query = url.indexOf('?');
 		return u"tg://sendgrams?startapp="_q

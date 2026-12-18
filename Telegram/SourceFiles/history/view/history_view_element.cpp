@@ -1668,9 +1668,28 @@ void Element::overrideRightBadge(const QString &text, BadgeRole role) {
 	const auto badge = Get<RightBadge>();
 	badge->overridden = true;
 	badge->role = role;
+	// RecodeGram: the rank may carry an "#RRGGBB#" color prefix (same format
+	// Android writes). Keep the color on the badge so the live tag preview
+	// shows exactly what every other client will see.
+	auto badgeText = text;
+	std::optional<QColor> tagColor;
+	if (badgeText.size() >= 8
+		&& badgeText.at(0) == QChar('#')
+		&& badgeText.at(7) == QChar('#')) {
+		bool ok = false;
+		const auto rgb = badgeText.mid(1, 6).toInt(&ok, 16);
+		if (ok) {
+			tagColor = QColor(
+				(rgb >> 16) & 0xFF,
+				(rgb >> 8) & 0xFF,
+				rgb & 0xFF);
+			badgeText = badgeText.mid(8);
+		}
+	}
+	badge->tagColor = tagColor;
 	badge->tag.setMarkedText(
 		st::defaultTextStyle,
-		{ text },
+		{ badgeText },
 		Ui::NameTextOptions());
 	badge->boosts.clear();
 	if (role == BadgeRole::User) {
