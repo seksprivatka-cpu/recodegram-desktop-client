@@ -1341,16 +1341,13 @@ void Application::registerWindowActivation(not_null<QWidget*> window) {
 }
 
 bool Application::openLocalUrl(const QString &url, QVariant context) {
-	auto urlTrimmed = url.trimmed();
-	// RecodeGram: rg:// и r.me — алиасы tg:// и t.me. Приводим к каноническим
-	// схемам, чтобы дальше работали все стандартные обработчики.
-	if (urlTrimmed.startsWith(u"rg://"_q, Qt::CaseInsensitive)) {
-		urlTrimmed = u"tg://"_q + urlTrimmed.mid(6);
-	} else if (urlTrimmed.startsWith(u"rg:"_q, Qt::CaseInsensitive)) {
-		urlTrimmed = u"tg:"_q + urlTrimmed.mid(3);
-	}
-	urlTrimmed.replace(u"://www.r.me"_q, u"://t.me"_q, Qt::CaseInsensitive);
-	urlTrimmed.replace(u"://r.me"_q, u"://t.me"_q, Qt::CaseInsensitive);
+	// RecodeGram: normalize aliases through the single converter. In particular
+	// r.me -> owpg://<host>/... must happen here. A raw string replace of
+	// "://r.me" (the old approach) corrupted already-normalized
+	// "owpg://r.me/..." into "owpg://t.me/...", so NFT/chat links were routed to
+	// the wrong server (or a browser). TryConvertUrlToLocal is idempotent on
+	// tg:// and owpg:// URLs, so it is safe to call on any incoming link.
+	auto urlTrimmed = TryConvertUrlToLocal(url.trimmed());
 
 	// owpg://oauth?token=... and owpg://resolve?domain=oauth&startapp=... are
 	// command-style links (mirroring tg://oauth / tg://resolve), not the
