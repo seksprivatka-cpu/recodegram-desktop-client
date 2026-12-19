@@ -534,8 +534,18 @@ void HiddenUrlClickHandler::Open(QString url, QVariant context) {
 		return;
 	}
 
-	if (url.startsWith(u"rg://"_q, Qt::CaseInsensitive)
-		|| url.startsWith(u"owpg://"_q, Qt::CaseInsensitive)
+	// RecodeGram: our self-hosted links (r.me -> owpg://<host>/...) must open
+	// inside the app on the account they point at, immediately, like on
+	// Android -- no "Open this link?" confirmation and never an external
+	// browser. Go straight to openLocalUrl: UrlClickHandler::Open treats an
+	// unknown owpg:// scheme as external (browser) and the confirmation path
+	// below would pop a dialog for a non-http scheme.
+	if (url.startsWith(u"owpg://"_q, Qt::CaseInsensitive)) {
+		auto my = context.value<ClickHandlerContext>();
+		my.mayShowConfirmation = false;
+		my.forceExternalUrlConfirmation = false;
+		Core::App().openLocalUrl(url, QVariant::fromValue(my));
+	} else if (url.startsWith(u"rg://"_q, Qt::CaseInsensitive)
 		|| url.startsWith(u"internal:"_q, Qt::CaseInsensitive)) {
 		UrlClickHandler::Open(url, QVariant::fromValue([&] {
 			auto result = context.value<ClickHandlerContext>();
