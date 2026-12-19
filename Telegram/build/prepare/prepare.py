@@ -727,7 +727,7 @@ win64:
 winarm:
     perl Configure no-shared no-tests debug-VC-WIN64-ARM /FS
 win:
-    jom -j%NUMBER_OF_PROCESSORS% build_libs
+    jom -j1 build_libs
     mkdir out.dbg
     move libcrypto.lib out.dbg
     move libssl.lib out.dbg
@@ -743,7 +743,7 @@ win64_release:
 winarm_release:
     perl Configure no-shared no-tests VC-WIN64-ARM /FS /Gs4096
 win_release:
-    jom -j%NUMBER_OF_PROCESSORS% build_libs
+    jom -j1 build_libs
     mkdir out
     move libcrypto.lib out
     move libssl.lib out
