@@ -721,11 +721,11 @@ stage('openssl3', """
     git clone -b openssl-3.5.9 https://github.com/openssl/openssl openssl3
     cd openssl3
 win32:
-    perl Configure no-shared no-tests debug-VC-WIN32 /FS
+    perl Configure no-shared no-tests no-sm4 debug-VC-WIN32 /FS
 win64:
-    perl Configure no-shared no-tests debug-VC-WIN64A /FS
+    perl Configure no-shared no-tests no-sm4 debug-VC-WIN64A /FS
 winarm:
-    perl Configure no-shared no-tests debug-VC-WIN64-ARM /FS
+    perl Configure no-shared no-tests no-sm4 debug-VC-WIN64-ARM /FS
 win:
     jom -j1 build_libs
     mkdir out.dbg
@@ -737,11 +737,11 @@ release:
     jom clean
     move out.dbg\\ossl_static out.dbg\\ossl_static.pdb
 win32_release:
-    perl Configure no-shared no-tests VC-WIN32 /FS
+    perl Configure no-shared no-tests no-sm4 VC-WIN32 /FS
 win64_release:
-    perl Configure no-shared no-tests VC-WIN64A /FS
+    perl Configure no-shared no-tests no-sm4 VC-WIN64A /FS
 winarm_release:
-    perl Configure no-shared no-tests VC-WIN64-ARM /FS /Gs4096
+    perl Configure no-shared no-tests no-sm4 VC-WIN64-ARM /FS /Gs4096
 win_release:
     jom -j1 build_libs
     mkdir out
@@ -749,13 +749,13 @@ win_release:
     move libssl.lib out
     move ossl_static.pdb out
 mac:
-    ./Configure --prefix=$USED_PREFIX no-shared no-tests darwin64-arm64-cc $MIN_VER
+    ./Configure --prefix=$USED_PREFIX no-shared no-tests no-sm4 darwin64-arm64-cc $MIN_VER
     make build_libs $MAKE_THREADS_CNT
     mkdir out.arm64
     mv libssl.a out.arm64
     mv libcrypto.a out.arm64
     make clean
-    ./Configure --prefix=$USED_PREFIX no-shared no-tests darwin64-x86_64-cc $MIN_VER
+    ./Configure --prefix=$USED_PREFIX no-shared no-tests no-sm4 darwin64-x86_64-cc $MIN_VER
     make build_libs $MAKE_THREADS_CNT
     mkdir out.x86_64
     mv libssl.a out.x86_64
