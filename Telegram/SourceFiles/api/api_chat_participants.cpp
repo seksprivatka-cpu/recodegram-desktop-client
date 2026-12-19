@@ -119,7 +119,11 @@ void ApplyLastList(
 	channel->mgInfo->lastAdmins.clear();
 	channel->mgInfo->lastRestricted.clear();
 	channel->mgInfo->lastParticipants.clear();
-	channel->mgInfo->memberRanks.clear();
+	// RecodeGram: не очищаем memberRanks при частичной загрузке
+	// getParticipants(Recent): она возвращает лишь подмножество участников,
+	// из-за чего теги уже загруженных админов исчезали и в чате
+	// показывался дефолтный «admin». Удаление тега приходит отдельным
+	// updateChatParticipantRank и обрабатывается в ChannelMemberRankChanges.
 	channel->mgInfo->lastParticipantsStatus
 		= MegagroupInfo::LastParticipantsUpToDate
 			| MegagroupInfo::LastParticipantsOnceReceived;
@@ -155,9 +159,12 @@ void ApplyLastList(
 					channel->mgInfo->botStatus = Data::BotStatus::HasBots;
 				}
 			}
-			if (!p.rank().isEmpty()) {
-				channel->mgInfo->memberRanks[p.userId()] = p.rank();
-			}
+		}
+		// RecodeGram: обновляем тег и у уже загруженных участников —
+		// раньше rank писался только для новых, поэтому после частичной
+		// перезагрузки список участников показывал тег, а сообщение — «admin».
+		if (user && !p.rank().isEmpty()) {
+			channel->mgInfo->memberRanks[p.userId()] = p.rank();
 		}
 	}
 	//

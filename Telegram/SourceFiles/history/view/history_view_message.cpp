@@ -1129,6 +1129,10 @@ void Message::refreshRightBadge() {
 		}
 		const auto channel = item->history()->peer->asMegagroup();
 		const auto user = item->author()->asUser();
+		// RecodeGram: кастомный тег приходит вместе с сообщением (from_rank).
+		// Он надёжнее локального memberRanks, который может быть очищен
+		// частичной загрузкой участников — без этого админы видели «admin».
+		const auto fromRank = item->fromRank();
 		if (!channel) {
 			if (const auto chat = item->history()->peer->asChat()) {
 				if (user) {
@@ -1143,6 +1147,15 @@ void Message::refreshRightBadge() {
 							: BadgeRole::User;
 						return { j->second, basicRole, false };
 					}
+					if (!fromRank.isEmpty()) {
+						const auto basicRole
+							= (peerToUser(user->id) == chat->creator)
+							? BadgeRole::Creator
+							: chat->admins.contains(user)
+							? BadgeRole::Admin
+							: BadgeRole::User;
+						return { fromRank, basicRole, false };
+					}
 				}
 			}
 			return { QString(), BadgeRole::User, false };
@@ -1155,6 +1168,15 @@ void Message::refreshRightBadge() {
 		const auto isCreator = (info->creator == user);
 		const auto isAdmin = info->admins.contains(userId);
 		if (isCreator || isAdmin) {
+			// RecodeGram: сначала тег из самого сообщения, затем из списка
+			// участников, и только потом дефолтный «admin»/«owner».
+			if (!fromRank.isEmpty()) {
+				return {
+					fromRank,
+					isCreator ? BadgeRole::Creator : BadgeRole::Admin,
+					false,
+				};
+			}
 			const auto r = info->memberRanks.find(userId);
 			if (r != info->memberRanks.end() && !r->second.isEmpty()) {
 				return {
@@ -1168,7 +1190,6 @@ void Message::refreshRightBadge() {
 			}
 			return { tr::lng_admin_badge(tr::now), BadgeRole::Admin, false };
 		}
-		const auto fromRank = item->fromRank();
 		if (!fromRank.isEmpty()) {
 			return { fromRank, BadgeRole::User, false };
 		}
