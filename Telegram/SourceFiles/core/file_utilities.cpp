@@ -181,28 +181,27 @@ void ShowUnsupportedUrl() {
 	}
 }
 
-// RecodeGram: r.me is this fork's own link host. Route its links to the
-// matching server account so NFTs / chats open inside the app instead of
-// in a browser (r.me does not resolve publicly, and t.me is a different
-// server that does not have this NFT).
+// RecodeGram: r.me is our branded short-link host but does not resolve
+// publicly. Map it to t.me so the standard t.me -> tg:// handlers turn NFT /
+// chat / call links into internal actions on our own server account. Never
+// corrupt an already-normalized owpg://<host>/... self-hosted link.
 static QString FixRecodeExternalUrl(QString url) {
-	for (const auto &prefix : {
-		u"https://www.r.me/"_q,
-		u"http://www.r.me/"_q,
-		u"https://r.me/"_q,
-		u"http://r.me/"_q,
-		u"www.r.me/"_q,
-		u"r.me/"_q,
-	}) {
-		if (url.startsWith(prefix, Qt::CaseInsensitive)) {
-			return u"owpg://r.me/"_q + url.mid(prefix.size());
-		}
+	if (url.startsWith(u"owpg://"_q, Qt::CaseInsensitive)) {
+		return url;
+	}
+	url.replace(u"://www.r.me"_q, u"://t.me"_q, Qt::CaseInsensitive);
+	url.replace(u"://r.me"_q, u"://t.me"_q, Qt::CaseInsensitive);
+	if (url.startsWith(u"www.r.me/"_q, Qt::CaseInsensitive)) {
+		url = u"t.me/"_q + url.mid(9);
+	} else if (url.startsWith(u"r.me/"_q, Qt::CaseInsensitive)) {
+		url = u"t.me/"_q + url.mid(5);
 	}
 	return url;
 }
 
 void OpenUrl(const QString &url) {
-	OpenUrlWithOwnAutoLogin(UrlWithoutWebAuthTokens(url));
+	OpenUrlWithOwnAutoLogin(
+		UrlWithoutWebAuthTokens(FixRecodeExternalUrl(url)));
 }
 
 void OpenUrlWithOwnAutoLogin(const QString &url) {

@@ -2164,27 +2164,6 @@ QString SameServerLink(
 	return QString();
 }
 
-// RecodeGram: r.me is this fork's own link host (me_url_prefix), not an
-// alias for t.me. A bare or https "r.me/nft/<slug>" link must be routed to
-// the matching server account, which then opens the NFT / chat / etc. inside
-// the app via tg:// handlers. Sending it to a browser as r.me (NXDOMAIN) or
-// as t.me (wrong server) is what produced "opens some left website".
-[[nodiscard]] static QString RecodeInternalUrl(const QString &url) {
-	for (const auto &prefix : {
-		u"https://www.r.me/"_q,
-		u"http://www.r.me/"_q,
-		u"https://r.me/"_q,
-		u"http://r.me/"_q,
-		u"www.r.me/"_q,
-		u"r.me/"_q,
-	}) {
-		if (url.startsWith(prefix, Qt::CaseInsensitive)) {
-			return u"owpg://r.me/"_q + url.mid(prefix.size());
-		}
-	}
-	return url;
-}
-
 QString TryConvertUrlToLocal(QString url) {
 	if (url.size() > 8192) {
 		url = url.mid(0, 8192);
@@ -2195,9 +2174,19 @@ QString TryConvertUrlToLocal(QString url) {
 	} else if (url.startsWith(u"rg:"_q, Qt::CaseInsensitive)) {
 		url = u"tg:"_q + url.mid(3);
 	}
-	// RecodeGram: route r.me links internally instead of handing them to a
-	// browser (where the host does not resolve, or resolves to the wrong app).
-	url = RecodeInternalUrl(url);
+	// RecodeGram: r.me is our branded short-link host but does not resolve
+	// publicly. Map it to t.me so the standard t.me -> tg:// handlers below
+	// turn NFT / chat / call links into internal tg:// actions on the current
+	// (our own server) account instead of handing them to a browser.
+	url.replace(u"://www.r.me"_q, u"://t.me"_q, Qt::CaseInsensitive);
+	url.replace(u"://r.me"_q, u"://t.me"_q, Qt::CaseInsensitive);
+	// Bare "r.me/..." links (no scheme) come from the fork's internalLinksDomain
+	// and used to reach the external browser as-is. Map them to t.me too.
+	if (url.startsWith(u"www.r.me/"_q, Qt::CaseInsensitive)) {
+		url = u"t.me/"_q + url.mid(9);
+	} else if (url.startsWith(u"r.me/"_q, Qt::CaseInsensitive)) {
+		url = u"t.me/"_q + url.mid(5);
+	}
 	if (url.startsWith(u"tc://"_q, Qt::CaseInsensitive)) {
 		const auto query = url.indexOf('?');
 		return u"tg://sendgrams?startapp="_q

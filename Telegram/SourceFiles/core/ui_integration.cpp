@@ -364,9 +364,8 @@ std::shared_ptr<ClickHandler> UiIntegration::createLinkHandler(
 		}
 		// RecodeGram: use our copy-aware handler for r.me links so that
 		// copying them yields the bare "r.me/nft/<slug>" form, as on Android.
-		const auto isRecodeLink = data.data.contains(u"r.me/"_q, Qt::CaseInsensitive);
 		return (!data.data.isEmpty()
-			&& (isRecodeLink
+			&& (data.data.contains(u"r.me/"_q, Qt::CaseInsensitive)
 				|| UrlClickHandler::IsSuspicious(data.data)
 				|| SchemeRequiresConfirmation(data.data)))
 			? std::make_shared<HiddenUrlClickHandler>(data.data)
