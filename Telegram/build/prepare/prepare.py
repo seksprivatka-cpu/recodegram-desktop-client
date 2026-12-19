@@ -721,11 +721,11 @@ stage('openssl3', """
     git clone -b openssl-3.5.9 https://github.com/openssl/openssl openssl3
     cd openssl3
 win32:
-    perl Configure no-shared no-tests no-sm4 debug-VC-WIN32 /FS
+    perl Configure no-shared no-tests no-sm4 debug-VC-WIN32
 win64:
-    perl Configure no-shared no-tests no-sm4 debug-VC-WIN64A /FS
+    perl Configure no-shared no-tests no-sm4 debug-VC-WIN64A
 winarm:
-    perl Configure no-shared no-tests no-sm4 debug-VC-WIN64-ARM /FS
+    perl Configure no-shared no-tests no-sm4 debug-VC-WIN64-ARM
 win:
     jom -j1 build_libs
     mkdir out.dbg
@@ -737,11 +737,11 @@ release:
     jom clean
     move out.dbg\\ossl_static out.dbg\\ossl_static.pdb
 win32_release:
-    perl Configure no-shared no-tests no-sm4 VC-WIN32 /FS
+    perl Configure no-shared no-tests no-sm4 VC-WIN32
 win64_release:
-    perl Configure no-shared no-tests no-sm4 VC-WIN64A /FS
+    perl Configure no-shared no-tests no-sm4 VC-WIN64A
 winarm_release:
-    perl Configure no-shared no-tests no-sm4 VC-WIN64-ARM /FS /Gs4096
+    perl Configure no-shared no-tests no-sm4 VC-WIN64-ARM /Gs4096
 win_release:
     jom -j1 build_libs
     mkdir out
