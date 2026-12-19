@@ -10044,11 +10044,13 @@ void HistoryWidget::checkPinnedBarState() {
 	_pinnedBar->barClicks(
 	) | rpl::on_next([=] {
 		const auto id = _pinnedTracker->currentMessageId();
-		if (const auto item = session().data().message(id.message)) {
-			controller()->showPeerHistory(
-				item->history()->peer,
-				Window::SectionShow::Way::Forward,
-				item->id);
+		// RecodeGram fix: прыгаем к уже загруженному сообщению напрямую,
+		// а не через showPeerHistory + перезагрузку истории — последнее
+		// показывало «Message doesn't exist» для закрепов из прошлого.
+		const auto show = [=](not_null<HistoryItem*> item) {
+			auto params = Window::SectionShow(
+				Window::SectionShow::Way::Forward);
+			controller()->showMessage(item, params);
 			if (const auto group = session().data().groups().find(item)) {
 				// Hack for the case when a non-first item of an album
 				// is pinned and we still want the 'show last after first'.
@@ -10058,6 +10060,20 @@ void HistoryWidget::checkPinnedBarState() {
 			}
 			_minPinnedId = std::nullopt;
 			updatePinnedViewer();
+		};
+		if (const auto item = session().data().message(id.message)) {
+			show(item);
+		} else {
+			// Сообщение ещё не в локальной истории — подтяги его по id,
+			// затем прыгаем к нему (без ошибки «Message doesn't exist»).
+			session().api().requestMessageData(
+				session().data().peer(id.message.peer),
+				id.message.msg,
+				crl::guard(this, [=] {
+					if (const auto item = session().data().message(id.message)) {
+						show(item);
+					}
+				}));
 		}
 	}, _pinnedBar->lifetime());
 
