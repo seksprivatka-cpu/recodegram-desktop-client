@@ -6448,11 +6448,27 @@ void AddGiftToWallet(std::shared_ptr<Main::SessionShow> show, uint64_t giftId) {
 		MTP_string(QString()))).done([=](const MTPtoncenter_ApiResponse &r) {
 		const auto obj = QJsonDocument::fromJson(
 			r.data().vresult().data().vdata().v).object();
+		bool inWallet = false;
 		for (const auto &v : obj.value(u"nfts"_q).toArray()) {
 			if (v.toObject().value(u"key"_q).toString() == key) {
-				show->showToast(u"Подарок уже в кошельке"_q);
-				return;
+				inWallet = true;
+				break;
 			}
+		}
+		if (inWallet) {
+			show->showToast(u"Подарок уже в кошельке"_q);
+			return;
+		}
+		bool owned = false;
+		for (const auto &v : obj.value(u"ownedNfts"_q).toArray()) {
+			if (v.toObject().value(u"key"_q).toString() == key) {
+				owned = true;
+				break;
+			}
+		}
+		if (!owned) {
+			show->showToast(u"Подарок не найден в ваших NFT"_q);
+			return;
 		}
 		add();
 	}).send();
