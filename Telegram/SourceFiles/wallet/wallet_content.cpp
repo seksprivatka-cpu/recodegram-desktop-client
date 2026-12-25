@@ -7,8 +7,17 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "wallet/wallet_content.h"
 
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMap>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QPainter>
+#include <QPixmap>
+#include <QPointer>
+#include <QRectF>
 #include <QUrl>
 
 #include "api/api_cloud_password.h"
@@ -5912,6 +5921,190 @@ void ResolveRecodeGramAccount(
 	}).send();
 }
 
+namespace {
+
+class RgNftCardStrip : public Ui::RpWidget {
+public:
+	RgNftCardStrip(not_null<Ui::RpWidget*> parent, std::shared_ptr<Main::SessionShow> show)
+	: Ui::RpWidget(parent)
+	, _show(std::move(show)) {
+		setAttribute(Qt::WA_TransparentForMouseEvents);
+		show();
+		sizeValue() | rpl::on_next([=](QSize) { layoutThumbs(); }, lifetime());
+		refresh();
+	}
+
+	void refresh() {
+		const auto session = _show ? &_show->session() : nullptr;
+		if (!session) return;
+		using Flag = MTPtoncenter_performApiRequest::Flag;
+		session->api().instance().request(MTPtoncenter_PerformApiRequest(
+			MTP_flags(Flag()),
+			MTP_string(u"rg/wallet/nfts/owned"_q),
+			MTP_string(QString()),
+			MTP_string(QString()))).done([=](const MTPtoncenter_ApiResponse &r) {
+			const auto obj = QJsonDocument::fromJson(
+				r.data().vresult().data().vdata().v).object();
+			const auto arr = obj.value(u"nfts"_q).toArray();
+			_thumbs.clear();
+			for (const auto &v : arr) {
+				const auto item = v.toObject();
+				const auto image = item.value(u"image"_q).toString();
+				if (!image.isEmpty()) {
+					_thumbs.push_back(image);
+				}
+				if (_thumbs.size() >= 5) break;
+			}
+			layoutThumbs();
+		}).send();
+	}
+
+private:
+	void layoutThumbs() {
+		for (const auto child : children()) {
+			delete child;
+		}
+		if (_thumbs.empty() || width() <= 0 || height() <= 0) return;
+		const auto count = int(_thumbs.size());
+		const auto gap = width() / 36;
+		const auto size = std::min((width() - gap * (count - 1)) / count, height());
+		const auto total = size * count + gap * (count - 1);
+		auto x = (width() - total) / 2;
+		const auto y = (height() - size) / 2;
+		for (const auto &url : _thumbs) {
+			const auto label = Ui::CreateChild<Ui::RpWidget>(this);
+			label->setGeometry(x, y, size, size);
+			label->paintRequest() | rpl::on_next([=](QRect rect) {
+				QPainter p(label);
+				p.setRenderHint(QPainter::Antialiasing, true);
+				p.setClipRect(rect);
+				// Clip to rounded square before painting the 1:1 NFT image.
+				QPainterPath path;
+				path.addRoundedRect(QRectF(0, 0, label->width(), label->height()), size / 7., size / 7.);
+				p.setClipPath(path);
+				if (!_pixmaps.contains(url)) {
+					loadImage(url);
+				}
+				const auto it = _pixmaps.constFind(url);
+				if (it != _pixmaps.constEnd() && !it->isNull()) {
+					const auto pm = it->scaled(
+						QSize(label->width(), label->height()),
+						Qt::KeepAspectRatioByExpanding,
+						Qt::SmoothTransformation);
+					p.drawPixmap(
+						(label->width() - pm.width()) / 2,
+						(label->height() - pm.height()) / 2,
+						pm);
+				} else {
+					p.fillRect(0, 0, label->width(), label->height(), QColor(255, 255, 255, 65));
+				}
+				p.setPen(QPen(QColor(255, 255, 255, 110), 1));
+				p.setBrush(Qt::NoBrush);
+				p.drawRoundedRect(QRectF(0.5, 0.5, label->width() - 1, label->height() - 1), size / 7., size / 7.);
+			}, label->lifetime());
+			label->show();
+			x += size + gap;
+		}
+	}
+
+	void loadImage(const QString &url) {
+		const auto manager = new QNetworkAccessManager(this);
+		const auto reply = manager->get(QNetworkRequest(QUrl(url)));
+		QObject::connect(reply, &QNetworkReply::finished, [=] {
+			const auto bytes = reply->error() == QNetworkReply::NoError ? reply->readAll() : QByteArray();
+			QPixmap pm;
+			pm.loadFromData(bytes);
+			if (!pm.isNull()) {
+				_pixmaps.insert(url, pm);
+				for (const auto child : children()) {
+					child->update();
+				}
+			}
+			reply->deleteLater();
+			manager->deleteLater();
+		});
+	}
+
+	std::shared_ptr<Main::SessionShow> _show;
+	QStringList _thumbs;
+	QMap<QString, QPixmap> _pixmaps;
+};
+
+QPointer<RgNftCardStrip> gRgNftCardStrip;
+
+void ShowRgNftWithdrawBox(std::shared_ptr<Main::SessionShow> show, const QString &key, const QString &title) {
+	if (!show || !show->valid() || key.isEmpty()) return;
+	const auto session = &show->session();
+	using Flag = MTPtoncenter_performApiRequest::Flag;
+	session->api().instance().request(MTPtoncenter_PerformApiRequest(
+		MTP_flags(Flag()),
+		MTP_string(u"rg/wallet/nfts/cooldown"_q),
+		MTP_string(QString()),
+		MTP_string(QString()))).done([=](const MTPtoncenter_ApiResponse &r) {
+		const auto obj = QJsonDocument::fromJson(
+			r.data().vresult().data().vdata().v).object();
+		const auto left = obj.value(u"cooldown"_q).toInt();
+		show->showBox(Box([=](not_null<Ui::GenericBox*> box) {
+			box->setTitle(u"Вывести подарок"_q);
+			box->setWidth(st::boxWidth);
+			AddBoxCloseButton(box);
+			const auto content = box->verticalLayout();
+			Ui::AddSubsectionTitle(content, title.isEmpty() ? u"NFT"_q : title);
+			const auto sendTo = [=](const QString &recipient) {
+				QJsonObject payload;
+				payload.insert(u"address"_q, key);
+				payload.insert(u"recipient"_q, recipient);
+				const auto bytes = QJsonDocument(payload).toJson(QJsonDocument::Compact);
+				session->api().instance().request(MTPtoncenter_PerformApiRequest(
+					MTP_flags(Flag::f_post | Flag::f_payload),
+					MTP_string(u"rg/wallet/nfts/withdraw"_q),
+					MTP_string(QString()),
+					MTP_string(QString::fromUtf8(bytes)))).done([=](const MTPtoncenter_ApiResponse &resp) {
+					const auto res = QJsonDocument::fromJson(
+						resp.data().vresult().data().vdata().v).object();
+					if (res.value(u"ok"_q).toBool()) {
+						show->showToast(u"Подарок выведен"_q);
+						if (gRgNftCardStrip) gRgNftCardStrip->refresh();
+						session->wallet().refreshCollectibles(true);
+						box->closeBox();
+					} else {
+						show->showToast(res.value(u"error"_q).toString(u"Ошибка вывода"_q));
+					}
+				}).send();
+			};
+			if (left > 0) {
+				content->add(object_ptr<Ui::FlatLabel>(
+					content,
+					u"Вывод доступен через 12 часов"_q,
+					st::settingsSubsectionText));
+				return;
+			}
+			content->add(Settings::CreateButtonWithIcon(
+				content,
+				rpl::single(u"Вывести себе на аккаунт"_q),
+				st::settingsButton))->addClickHandler([=] { sendTo(QString()); });
+			const auto input = content->add(object_ptr<Ui::InputField>(
+				content,
+				st::walletCommentField,
+				Ui::InputField::Mode::NoNewlines,
+				u"@username друга"_q));
+			content->add(Settings::CreateButtonWithIcon(
+				content,
+				rpl::single(u"Отправить другу по @username"_q),
+				st::settingsButton))->addClickHandler([=] {
+				const auto recipient = input->getLastText().trimmed();
+				if (recipient.isEmpty()) {
+					show->showToast(u"Укажите @username"_q);
+					return;
+				}
+				sendTo(recipient);
+			});
+		}));
+	}).send();
+}
+
+} // namespace
+
 void ShowRgNftWalletPicker(std::shared_ptr<Main::SessionShow> show) {
 	if (!show || !show->valid()) {
 		return;
@@ -5938,6 +6131,7 @@ void ShowRgNftWalletPicker(std::shared_ptr<Main::SessionShow> show) {
 			MTP_string(QString()),
 			MTP_string(QString::fromUtf8(bytes)))).done([=](const MTPtoncenter_ApiResponse &) {
 			session->wallet().refreshCollectibles(true);
+			if (gRgNftCardStrip) gRgNftCardStrip->refresh();
 			done();
 		}).send();
 	};
@@ -5973,6 +6167,15 @@ void ShowRgNftWalletPicker(std::shared_ptr<Main::SessionShow> show) {
 				button->addClickHandler([=] {
 					toggle(key, [=] { requestOwned(fill); });
 				});
+				if (inWallet) {
+					const auto withdrawButton = content->add(Settings::CreateButtonWithIcon(
+						content,
+						rpl::single(u"Вывести: "_q + label),
+						st::settingsButton));
+					withdrawButton->addClickHandler([=] {
+						ShowRgNftWithdrawBox(show, key, title);
+					});
+				}
 			}
 		};
 		requestOwned(crl::guard(box, fill));
@@ -14943,6 +15146,13 @@ void Content::setupPinned() {
 		_cardPlaceholder->rect()));
 	_card->setAttribute(Qt::WA_TransparentForMouseEvents);
 	_card->show();
+	gRgNftCardStrip = Ui::CreateChild<RgNftCardStrip>(_card, _show);
+	gRgNftCardStrip->setGeometry(0, _card->height() * 48 / 100, _card->width(), _card->height() * 44 / 100);
+	_card->sizeValue() | rpl::on_next([=](QSize s) {
+		if (gRgNftCardStrip) {
+			gRgNftCardStrip->setGeometry(0, s.height() * 48 / 100, s.width(), s.height() * 44 / 100);
+		}
+	}, _card->lifetime());
 	_card->followCursor();
 	_cardButton = Ui::CreateChild<Ui::AbstractButton>(this);
 	_cardButton->setClickedCallback([=] {
@@ -14987,12 +15197,14 @@ void Content::setupPinned() {
 	});
 	buttons->widthValue(
 	) | rpl::on_next([=](int width) {
-		const auto single = (width - st::walletButtonsSkip) / 2;
+		const auto single = (width - 2 * st::walletButtonsSkip) / 3;
 		addFunds->setFullWidth(single);
 		addFunds->moveToLeft(0, 0, width);
 		const auto left = single + st::walletButtonsSkip;
-		send->setFullWidth(width - left);
+		send->setFullWidth(single);
 		send->moveToLeft(left, 0, width);
+		nftWallet->setFullWidth(single);
+		nftWallet->moveToLeft(left + single + st::walletButtonsSkip, 0, width);
 	}, buttons->lifetime());
 
 	_show->session().wallet().presenceValue(
