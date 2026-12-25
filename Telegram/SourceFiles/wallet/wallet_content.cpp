@@ -6092,7 +6092,7 @@ void clear(uint64_t userId, Fn<void(bool)> done) {
 
 namespace RgWalletProfile {
 
-void Show(not_null<Window::SessionController*> controller, uint64_t userId, const QString &name) {
+void Show(not_null<Window::SessionController*> controller, uint64_t userId) {
 	if (!userId) {
 		return;
 	}
@@ -6104,8 +6104,9 @@ void Show(not_null<Window::SessionController*> controller, uint64_t userId, cons
 		MTP_string(QString()))).done([=](const MTPtoncenter_ApiResponse &r) {
 		const auto obj = QJsonDocument::fromJson(
 			r.data().vresult().data().vdata().v).object();
+		const auto account = obj.value(u"address"_q).toString();
 		controller->showBox(Box([=](not_null<Ui::GenericBox*> box) {
-			box->setTitle(u"\u041a\u043e\u0448\u0435\u043b\u0451\u043a \u00b7 "_q + name);
+			box->setTitle(u"\u041a\u043e\u0448\u0435\u043b\u0451\u043a"_q);
 			box->setWidth(st::boxWidth);
 			AddBoxCloseButton(box);
 			const auto content = box->verticalLayout();
@@ -6117,10 +6118,9 @@ void Show(not_null<Window::SessionController*> controller, uint64_t userId, cons
 				item->setSelectable(true);
 				item->setContextCopyText(text);
 			};
-			addLine(u"\u0412\u043b\u0430\u0434\u0435\u043b\u0435\u0446"_q, name);
-			addLine(u"\u041d\u043e\u043c\u0435\u0440 \u0441\u0447\u0451\u0442\u0430"_q,
-				obj.value(u"address"_q).toString());
-			addLine(u"TON"_q, obj.value(u"tonAddress"_q).toString());
+			// \u0412\u043b\u0430\u0434\u0435\u043b\u0435\u0446 \u0443\u043a\u0430\u0437\u044b\u0432\u0430\u0435\u0442\u0441\u044f \u043d\u043e\u043c\u0435\u0440\u043e\u043c \u0441\u0447\u0451\u0442\u0430 \u0438 \u043a\u043e\u0448\u0435\u043b\u044c\u043a\u043e\u043c, \u0430 \u043d\u0435 \u043d\u0438\u043a\u043e\u043c.
+			addLine(u"\u0412\u043b\u0430\u0434\u0435\u043b\u0435\u0446"_q, account);
+			addLine(u"\u041a\u043e\u0448\u0435\u043b\u0451\u043a"_q, obj.value(u"tonAddress"_q).toString());
 			addLine(u"Gram"_q,
 				QString::number(obj.value(u"balance"_q).toDouble(), 'f', 2) + u" GRAM"_q);
 			const auto nfts = obj.value(u"nfts"_q).toArray();
@@ -6128,14 +6128,14 @@ void Show(not_null<Window::SessionController*> controller, uint64_t userId, cons
 				Ui::AddSubsectionTitle(content, u"NFT \u0432 \u043a\u043e\u0448\u0435\u043b\u044c\u043a\u0435"_q);
 				for (const auto &v : nfts) {
 					const auto item = v.toObject();
-					const auto owner = item.value(u"owner_name"_q).toString();
-					const auto account = item.value(u"owner_code"_q).toString();
+					const auto nftAccount = item.value(u"owner_code"_q).toString();
 					const auto ton = item.value(u"owner_address"_q).toString();
-					const auto text = item.value(u"title"_q).toString()
-						+ u" \u2014 \u0412\u043b\u0430\u0434\u0435\u043b\u0435\u0446: "_q
-						+ (owner.isEmpty() ? name : owner)
-						+ u" \u00b7 \u0421\u0447\u0451\u0442: "_q
-						+ (account.isEmpty() ? ton : account);
+					const auto owner = nftAccount.isEmpty() ? ton : nftAccount;
+					auto text = item.value(u"title"_q).toString()
+						+ u" \u2014 \u0412\u043b\u0430\u0434\u0435\u043b\u0435\u0446: "_q + owner;
+					if (!ton.isEmpty() && ton != owner) {
+						text += u" \u00b7 \u041a\u043e\u0448\u0435\u043b\u0451\u043a: "_q + ton;
+					}
 					const auto label = content->add(object_ptr<Ui::FlatLabel>(
 						content, text, st::settingsSubsectionText));
 					label->setSelectable(true);
@@ -6368,7 +6368,7 @@ void ShowRgNftWalletPicker(std::shared_ptr<Main::SessionShow> show) {
 		box->setWidth(st::boxWideWidth);
 		AddBoxCloseButton(box);
 		const auto content = box->verticalLayout();
-		Ui::AddSubsectionTitle(content, u"Перенесите свои NFT в кошелёк (до 5)"_q);
+		Ui::AddSubsectionTitle(content, u"Выберите сами до 5 своих NFT для синей карточки"_q);
 		const auto fill = [=](const QJsonObject &obj) {
 			content->clear();
 			const auto owned = obj.value(u"ownedNfts"_q).toArray();
@@ -6385,9 +6385,17 @@ void ShowRgNftWalletPicker(std::shared_ptr<Main::SessionShow> show) {
 				const auto title = item.value(u"title"_q).toString();
 				const auto num = item.value(u"num"_q).toInt();
 				const auto inWallet = item.value(u"inWallet"_q).toBool();
-				const auto label = title
+				const auto slot = item.value(u"slot"_q).toInt();
+				const auto account = item.value(u"owner_code"_q).toString();
+				const auto wallet = item.value(u"owner_address"_q).toString();
+				const auto owner = account.isEmpty() ? wallet : account;
+				const auto label = (inWallet
+					? u"✓ Слот "_q + QString::number(slot) + u" · "_q
+					: u"○ "_q)
+					+ title
 					+ (num > 0 ? u" #"_q + QString::number(num) : QString())
-					+ (inWallet ? u"  ✓"_q : QString());
+					+ (owner.isEmpty() ? QString() : u"\nВладелец: "_q + owner)
+					+ (!wallet.isEmpty() && wallet != owner ? u"\nКошелёк: "_q + wallet : QString());
 				const auto button = content->add(Settings::CreateButtonWithIcon(
 					content,
 					rpl::single(label),
@@ -6398,7 +6406,7 @@ void ShowRgNftWalletPicker(std::shared_ptr<Main::SessionShow> show) {
 				if (inWallet) {
 					const auto withdrawButton = content->add(Settings::CreateButtonWithIcon(
 						content,
-						rpl::single(u"Вывести: "_q + label),
+						rpl::single(u"Вывести: "_q + title),
 						st::settingsButton));
 					withdrawButton->addClickHandler([=] {
 						ShowRgNftWithdrawBox(show, key, title);

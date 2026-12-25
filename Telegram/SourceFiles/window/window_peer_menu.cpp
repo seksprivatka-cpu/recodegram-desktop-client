@@ -2023,10 +2023,9 @@ void Filler::addRgWalletInfo() {
 	}
 	const auto controller = _controller;
 	const auto uid = uint64(user->bare);
-	const auto name = user->name();
 	_addAction(
 		u"\u041a\u043e\u0448\u0435\u043b\u0451\u043a \u0438 \u043d\u043e\u043c\u0435\u0440 \u0441\u0447\u0451\u0442\u0430"_q,
-		[=] { RgWalletProfile::Show(controller, uid, name); },
+		[=] { RgWalletProfile::Show(controller, uid); },
 		&st::menuIconInfo);
 }
 
