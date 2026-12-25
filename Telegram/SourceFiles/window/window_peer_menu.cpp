@@ -149,14 +149,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtNetwork/QNetworkReply>
 #include <QtNetwork/QNetworkRequest>
 
-#include <QtCore/QJsonDocument>
-#include <QtCore/QJsonObject>
-#include <QtCore/QUrl>
-#include <QtNetwork/QNetworkAccessManager>
-#include <QtNetwork/QNetworkReply>
-#include <QtNetwork/QNetworkRequest>
-#include <crl/crl_on_main.h>
-
 namespace Window {
 namespace {
 
@@ -367,7 +359,6 @@ private:
 	void addBoostChat();
 	void addToggleFee();
 	void addSetPersonalChannel();
-	void addAvatarFrame();
 	void addAvatarFrame();
 
 	[[nodiscard]] bool skipCreateActions() const;
@@ -1988,7 +1979,6 @@ void Filler::fillProfileActions() {
 	addStoryArchive();
 	addManageChat();
 	addAvatarFrame();
-	addAvatarFrame();
 	addSetPersonalChannel();
 	addTopicLink();
 	addManageTopic();
@@ -2004,19 +1994,6 @@ void Filler::fillProfileActions() {
 	addLeaveChat();
 	addDeleteContact();
 	addDeleteTopic();
-}
-
-
-void Filler::addAvatarFrame() {
-	const auto user = _peer ? _peer->asUser() : nullptr;
-	if (!user || !user->isSelf()) {
-		return;
-	}
-	const auto controller = _controller;
-	_addAction(
-		u"\u0420\u0430\u043c\u043a\u0430 \u0430\u0432\u0430\u0442\u0430\u0440\u0430"_q,
-		[=] { AvatarFrames::ShowPicker(controller); },
-		&st::menuIconEdit);
 }
 
 
@@ -4423,131 +4400,6 @@ Fn<void()> DeleteSublistHandler(
 		}
 	};
 }
-
-
-// RecodeGram: shared avatar frames chosen through the wallet API. The frame is
-// composited server-side into photo:<id>:<type>, so every client and every other
-// user displays it without any client-side drawing.
-namespace AvatarFrames {
-
-constexpr auto kBaseUrl = "https://recodegram.dpdns.org";
-constexpr auto kWalletKey = "RG-WALLET-7f3c9a21-6b4e-4d8a-9c02-51e8af7bd430";
-
-struct Option {
-	const char *id;
-	QString label;
-};
-
-const std::vector<Option> &Catalog() {
-	static const std::vector<Option> options = {
-		{ "pink_thorn_flame", u"\u0420\u043e\u0437\u043e\u0432\u044b\u0439 \u00b7 \u0428\u0438\u043f\u044b \u0438 \u043f\u043b\u0430\u043c\u044f"_q },
-		{ "pink_chains", u"\u0420\u043e\u0437\u043e\u0432\u044b\u0439 \u00b7 \u0426\u0435\u043f\u0438"_q },
-		{ "pink_smoke_flame", u"\u0420\u043e\u0437\u043e\u0432\u044b\u0439 \u00b7 \u0414\u044b\u043c \u0438 \u043e\u0433\u043e\u043d\u044c"_q },
-		{ "pink_crown_spikes", u"\u0420\u043e\u0437\u043e\u0432\u044b\u0439 \u00b7 \u041a\u043e\u0440\u043e\u043d\u0430 \u0448\u0438\u043f\u043e\u0432"_q },
-		{ "pink_barbed_wire", u"\u0420\u043e\u0437\u043e\u0432\u044b\u0439 \u00b7 \u041a\u043e\u043b\u044e\u0447\u0430\u044f \u043f\u0440\u043e\u0432\u043e\u043b\u043e\u043a\u0430"_q },
-		{ "pink_fire_swirl", u"\u0420\u043e\u0437\u043e\u0432\u044b\u0439 \u00b7 \u041e\u0433\u043d\u0435\u043d\u043d\u044b\u0439 \u0432\u0438\u0445\u0440\u044c"_q },
-		{ "pink_chain_thorns", u"\u0420\u043e\u0437\u043e\u0432\u044b\u0439 \u00b7 \u0426\u0435\u043f\u0438 \u0438 \u0448\u0438\u043f\u044b"_q },
-		{ "pink_dark_drip", u"\u0420\u043e\u0437\u043e\u0432\u044b\u0439 \u00b7 \u0427\u0451\u0440\u043d\u044b\u0435 \u043a\u0430\u043f\u043b\u0438"_q },
-		{ "purple_thorn_flame", u"\u0424\u0438\u043e\u043b\u0435\u0442\u043e\u0432\u044b\u0439 \u00b7 \u0428\u0438\u043f\u044b \u0438 \u043f\u043b\u0430\u043c\u044f"_q },
-		{ "purple_chains", u"\u0424\u0438\u043e\u043b\u0435\u0442\u043e\u0432\u044b\u0439 \u00b7 \u0426\u0435\u043f\u0438"_q },
-		{ "purple_smoke_flame", u"\u0424\u0438\u043e\u043b\u0435\u0442\u043e\u0432\u044b\u0439 \u00b7 \u0414\u044b\u043c \u0438 \u043e\u0433\u043e\u043d\u044c"_q },
-		{ "purple_crown_spikes", u"\u0424\u0438\u043e\u043b\u0435\u0442\u043e\u0432\u044b\u0439 \u00b7 \u041a\u043e\u0440\u043e\u043d\u0430 \u0448\u0438\u043f\u043e\u0432"_q },
-		{ "purple_barbed_wire", u"\u0424\u0438\u043e\u043b\u0435\u0442\u043e\u0432\u044b\u0439 \u00b7 \u041a\u043e\u043b\u044e\u0447\u0430\u044f \u043f\u0440\u043e\u0432\u043e\u043b\u043e\u043a\u0430"_q },
-		{ "purple_fire_swirl", u"\u0424\u0438\u043e\u043b\u0435\u0442\u043e\u0432\u044b\u0439 \u00b7 \u041e\u0433\u043d\u0435\u043d\u043d\u044b\u0439 \u0432\u0438\u0445\u0440\u044c"_q },
-		{ "purple_chain_thorns", u"\u0424\u0438\u043e\u043b\u0435\u0442\u043e\u0432\u044b\u0439 \u00b7 \u0426\u0435\u043f\u0438 \u0438 \u0448\u0438\u043f\u044b"_q },
-		{ "purple_dark_drip", u"\u0424\u0438\u043e\u043b\u0435\u0442\u043e\u0432\u044b\u0439 \u00b7 \u0427\u0451\u0440\u043d\u044b\u0435 \u043a\u0430\u043f\u043b\u0438"_q },
-		{ "white_thorn_flame", u"\u0411\u0435\u043b\u044b\u0439 \u00b7 \u0428\u0438\u043f\u044b \u0438 \u043f\u043b\u0430\u043c\u044f"_q },
-		{ "white_chains", u"\u0411\u0435\u043b\u044b\u0439 \u00b7 \u0426\u0435\u043f\u0438"_q },
-		{ "white_smoke_flame", u"\u0411\u0435\u043b\u044b\u0439 \u00b7 \u0414\u044b\u043c \u0438 \u043e\u0433\u043e\u043d\u044c"_q },
-		{ "white_crown_spikes", u"\u0411\u0435\u043b\u044b\u0439 \u00b7 \u041a\u043e\u0440\u043e\u043d\u0430 \u0448\u0438\u043f\u043e\u0432"_q },
-		{ "white_barbed_wire", u"\u0411\u0435\u043b\u044b\u0439 \u00b7 \u041a\u043e\u043b\u044e\u0447\u0430\u044f \u043f\u0440\u043e\u0432\u043e\u043b\u043e\u043a\u0430"_q },
-		{ "white_fire_swirl", u"\u0411\u0435\u043b\u044b\u0439 \u00b7 \u041e\u0433\u043d\u0435\u043d\u043d\u044b\u0439 \u0432\u0438\u0445\u0440\u044c"_q },
-		{ "white_chain_thorns", u"\u0411\u0435\u043b\u044b\u0439 \u00b7 \u0426\u0435\u043f\u0438 \u0438 \u0448\u0438\u043f\u044b"_q },
-		{ "white_dark_drip", u"\u0411\u0435\u043b\u044b\u0439 \u00b7 \u0427\u0451\u0440\u043d\u044b\u0435 \u043a\u0430\u043f\u043b\u0438"_q },
-	};
-	return options;
-}
-
-base::unique_qptr<Ui::PopupMenu> &ActiveMenu() {
-	static base::unique_qptr<Ui::PopupMenu> menu;
-	return menu;
-}
-
-void RefreshSelfUser(not_null<Window::SessionController*> controller) {
-	controller->session().api().request(MTPusers_GetUsers(
-		MTP_vector<MTPInputUser>(1, MTP_inputUserSelf())
-	)).done([=](const MTPVector<MTPUser> &result) {
-		controller->session().data().processUsers(result);
-	}).fail([=] {
-	}).send();
-}
-
-void SaveFrame(not_null<Window::SessionController*> controller, const QString &frame) {
-	const auto manager = std::make_shared<QNetworkAccessManager>();
-	QNetworkRequest request(QUrl(QStringLiteral("%1/api/wallet/avatar-frame").arg(kBaseUrl)));
-	request.setRawHeader("X-RG-Wallet-Key", kWalletKey);
-	request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json; charset=utf-8");
-	QJsonObject body;
-	body.insert("user_id", QJsonValue(qlonglong(controller->session().userId().bare)));
-	body.insert("frame", frame);
-	const auto reply = manager->post(request, QJsonDocument(body).toJson(QJsonDocument::Compact));
-	QObject::connect(reply, &QNetworkReply::finished, [manager, reply, controller, frame] {
-		const auto ok = reply->error() == QNetworkReply::NoError
-			&& reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 200;
-		reply->deleteLater();
-		if (ok) {
-			RefreshSelfUser(controller);
-			controller->showToast(frame.isEmpty()
-				? u"\u0420\u0430\u043c\u043a\u0430 \u0441\u043d\u044f\u0442\u0430"_q
-				: u"\u0420\u0430\u043c\u043a\u0430 \u0443\u0441\u0442\u0430\u043d\u043e\u0432\u043b\u0435\u043d\u0430"_q);
-		} else {
-			controller->showToast(u"\u041e\u0448\u0438\u0431\u043a\u0430 \u0440\u0430\u043c\u043a\u0438"_q);
-		}
-	});
-}
-
-void OpenPicker(not_null<Window::SessionController*> controller, const QString &current) {
-	ActiveMenu() = nullptr;
-	auto menu = base::make_unique_q<Ui::PopupMenu>(
-		QWidget::window(),
-		st::defaultPopupMenu);
-	menu->setDestroyedCallback([] {
-		crl::on_main([] { ActiveMenu() = nullptr; });
-	});
-	menu->addAction(QStringLiteral("\u0411\u0435\u0437 \u0440\u0430\u043c\u043a\u0438") + (current.isEmpty() ? u" \u2713"_q : QString()), [=] {
-		SaveFrame(controller, QString());
-	});
-	for (const auto &option : Catalog()) {
-		const auto id = QString::fromLatin1(option.id);
-		const auto mark = (current == id) ? u" \u2713"_q : QString();
-		menu->addAction(option.label + mark, [=] {
-			SaveFrame(controller, id);
-		});
-	}
-	ActiveMenu() = std::move(menu);
-	ActiveMenu()->popup(QCursor::pos());
-}
-
-void ShowPicker(not_null<Window::SessionController*> controller) {
-	const auto manager = std::make_shared<QNetworkAccessManager>();
-	QNetworkRequest request(QUrl(QStringLiteral("%1/api/wallet/avatar-frame?user_id=%2")
-		.arg(kBaseUrl).arg(qlonglong(controller->session().userId().bare))));
-	request.setRawHeader("X-RG-Wallet-Key", kWalletKey);
-	const auto reply = manager->get(request);
-	QObject::connect(reply, &QNetworkReply::finished, [manager, reply, controller] {
-		QString current;
-		if (reply->error() == QNetworkReply::NoError) {
-			const auto doc = QJsonDocument::fromJson(reply->readAll());
-			if (doc.isObject()) {
-				current = doc.object().value("frame").toString();
-			}
-		}
-		reply->deleteLater();
-		OpenPicker(controller, current);
-	});
-}
-
-} // namespace AvatarFrames
 
 
 // RecodeGram: shared avatar frames chosen through the wallet API. The frame is
