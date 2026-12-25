@@ -7,6 +7,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "wallet/wallet_content.h"
 
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QUrl>
+
 #include "api/api_cloud_password.h"
 #include "api/api_common.h"
 #include "apiwrap.h"
@@ -5854,6 +5858,127 @@ enum class RecipientError : uchar {
 	return { .kind = Kind::Search };
 }
 
+[[nodiscard]] bool IsRecodeGramAccountInput(const QString &text) {
+	const auto s = text.trimmed();
+	if (s.startsWith(u"Recode-Gram-"_q, Qt::CaseInsensitive)
+		|| s.startsWith(u"0:"_q) || s.startsWith(u"-1:"_q)) {
+		return true;
+	}
+	return QRegularExpression(u"^[UE]Q[A-Za-z0-9_-]{20,}$"_q).match(s).hasMatch();
+}
+
+struct RecodeGramAccountInfo {
+	int64 userId = 0;
+	QString name;
+	QString username;
+	double sent = 0;
+};
+
+void ResolveRecodeGramAccount(
+		not_null<Main::Session*> session,
+		const QString &query,
+		Fn<void(RecodeGramAccountInfo)> done) {
+	using Flag = MTPtoncenter_performApiRequest::Flag;
+	const auto encoded = QString::fromUtf8(QUrl::toPercentEncoding(query));
+	const auto urlQuery = u"query="_q + encoded
+		+ u"&from_user="_q + QString::number(peerToUser(session->userId()));
+	session->api().instance().request(MTPtoncenter_PerformApiRequest(
+		MTP_flags(Flag::f_query),
+		MTP_string(u"rg/wallet/resolve"_q),
+		MTP_string(urlQuery),
+		MTP_string(QString()))).done([=](const MTPtoncenter_ApiResponse &response) {
+		const auto bytes = response.data().vresult().data().vdata().v;
+		const auto doc = QJsonDocument::fromJson(bytes);
+		const auto obj = doc.object();
+		RecodeGramAccountInfo info;
+		info.userId = obj.value(u"user_id"_q).toVariant().toLongLong();
+		info.name = obj.value(u"name"_q).toString();
+		info.username = obj.value(u"username"_q).toString();
+		info.sent = obj.value(u"sent"_q).toDouble();
+		if (info.userId <= 0) {
+			done(std::move(info));
+			return;
+		}
+		session->api().instance().request(MTPusers_GetUsers(
+			MTP_vector<MTPInputUser>(1, MTP_inputUser(MTP_long(info.userId), MTP_long(0)))
+		)).done([=](const MTPVector<MTPUser> &users) {
+			session->data().processUsers(users);
+			done(std::move(info));
+		}).fail([=](const MTP::Error &) {
+			done(std::move(info));
+		}).send();
+	}).fail([=](const MTP::Error &) {
+		done(RecodeGramAccountInfo());
+	}).send();
+}
+
+void ShowRgNftWalletPicker(std::shared_ptr<Main::SessionShow> show) {
+	if (!show || !show->valid()) {
+		return;
+	}
+	const auto session = &show->session();
+	using Flag = MTPtoncenter_performApiRequest::Flag;
+	const auto requestOwned = [=](Fn<void(const QJsonObject &)> done) {
+		session->api().instance().request(MTPtoncenter_PerformApiRequest(
+			MTP_flags(Flag()),
+			MTP_string(u"rg/wallet/nfts/owned"_q),
+			MTP_string(QString()),
+			MTP_string(QString()))).done([=](const MTPtoncenter_ApiResponse &r) {
+			done(QJsonDocument::fromJson(
+				r.data().vresult().data().vdata().v).object());
+		}).send();
+	};
+	const auto toggle = [=](const QString &key, Fn<void()> done) {
+		QJsonObject payload;
+		payload.insert(u"nft_key"_q, key);
+		const auto bytes = QJsonDocument(payload).toJson(QJsonDocument::Compact);
+		session->api().instance().request(MTPtoncenter_PerformApiRequest(
+			MTP_flags(Flag::f_post | Flag::f_payload),
+			MTP_string(u"rg/wallet/nfts/wallet"_q),
+			MTP_string(QString()),
+			MTP_string(QString::fromUtf8(bytes)))).done([=](const MTPtoncenter_ApiResponse &) {
+			session->wallet().refreshCollectibles(true);
+			done();
+		}).send();
+	};
+	show->showBox(Box([=](not_null<Ui::GenericBox*> box) {
+		box->setTitle(u"NFT в кошельке"_q);
+		box->setWidth(st::boxWideWidth);
+		AddBoxCloseButton(box);
+		const auto content = box->verticalLayout();
+		Ui::AddSubsectionTitle(content, u"Перенесите свои NFT в кошелёк (до 5)"_q);
+		const auto fill = [=](const QJsonObject &obj) {
+			content->clear();
+			const auto owned = obj.value(u"ownedNfts"_q).toArray();
+			if (owned.isEmpty()) {
+				content->add(object_ptr<Ui::FlatLabel>(
+					content,
+					u"У вас пока нет NFT"_q,
+					st::settingsSubsectionText));
+				return;
+			}
+			for (const auto &value : owned) {
+				const auto item = value.toObject();
+				const auto key = item.value(u"key"_q).toString();
+				const auto title = item.value(u"title"_q).toString();
+				const auto num = item.value(u"num"_q).toInt();
+				const auto inWallet = item.value(u"inWallet"_q).toBool();
+				const auto label = title
+					+ (num > 0 ? u" #"_q + QString::number(num) : QString())
+					+ (inWallet ? u"  ✓"_q : QString());
+				const auto button = content->add(Settings::CreateButtonWithIcon(
+					content,
+					rpl::single(label),
+					st::settingsButton));
+				button->addClickHandler([=] {
+					toggle(key, [=] { requestOwned(fill); });
+				});
+			}
+		};
+		requestOwned(crl::guard(box, fill));
+	}));
+}
+
 [[nodiscard]] not_null<Ui::InputField*> AddCommentField(
 		not_null<Ui::GenericBox*> box,
 		const QString &comment) {
@@ -9530,6 +9655,9 @@ void WalletSendRecipientBox(
 		bool closed = false;
 		bool searchCreated = false;
 		bool proceedOnName = false;
+		rpl::variable<QString> accountInfo = QString();
+		int64 accountUserId = 0;
+		uint64 accountRevision = 0;
 	};
 	const auto state = box->lifetime().make_state<State>();
 	const auto lookup = box->lifetime().make_state<TonNameLookup>(session);
@@ -9562,6 +9690,21 @@ void WalletSendRecipientBox(
 			0));
 	errorWrap->toggleOn(state->invalid.value());
 	errorWrap->finishAnimating();
+	const auto accountInfoWrap = recipient->add(
+		object_ptr<Ui::SlideWrap<Ui::FlatLabel>>(
+			recipient,
+			object_ptr<Ui::FlatLabel>(
+				recipient,
+				state->accountInfo.value(),
+				st::walletSendErrorLabel)),
+		style::margins(
+			st::walletSendFieldMargin.left(),
+			0,
+			st::walletSendFieldMargin.right(),
+			0));
+	accountInfoWrap->toggleOn(state->accountInfo.value(
+	) | rpl::map([](const QString &text) { return !text.isEmpty(); }));
+	accountInfoWrap->finishAnimating();
 	const auto hasMoveToMyGiftsRow = AddMoveToMyGiftsRow(
 		recipient,
 		show,
@@ -9582,6 +9725,9 @@ void WalletSendRecipientBox(
 	const auto parse = [=] {
 		stop();
 		state->proceedOnName = false;
+		state->accountInfo = QString();
+		state->accountUserId = 0;
+		const auto accountRevision = ++state->accountRevision;
 		const auto trimmed = field->getLastText().trimmed();
 		auto input = ClassifyRecipientInput(trimmed);
 		state->flow = std::move(input.flow);
@@ -9594,6 +9740,28 @@ void WalletSendRecipientBox(
 			state->error = RecipientError::Invalid;
 		}
 		const auto searching = (input.kind == RecipientInputKind::Search);
+		if (searching && IsRecodeGramAccountInput(trimmed)) {
+			ResolveRecodeGramAccount(
+				session,
+				trimmed,
+				crl::guard(session, crl::guard(box, [=](RecodeGramAccountInfo info) {
+					if (accountRevision != state->accountRevision
+						|| state->closed) {
+						return;
+					}
+					state->accountUserId = info.userId;
+					if (info.userId > 0) {
+						const auto username = info.username.isEmpty()
+							? QString()
+							: u" (@"_q + info.username + u")"_q;
+						const auto sent = QString::number(info.sent, 'f', 2);
+						state->accountInfo = u"Получатель: "_q + info.name
+							+ username + u" · Отправлено: "_q + sent + u" GRAM"_q;
+						state->valid = true;
+						state->invalid = false;
+					}
+				})));
+		}
 		if (searching && !state->searchCreated) {
 			state->searchCreated = true;
 			recipient->add(MakeMoneyRecipientSearchList(
@@ -9732,6 +9900,14 @@ void WalletSendRecipientBox(
 				state->proceedOnName = true;
 				state->resolving = true;
 				lookup->request();
+			}
+			return;
+		} else if (state->accountUserId > 0) {
+			const auto user = session->data().userLoaded(state->accountUserId);
+			if (user) {
+				choose(user);
+			} else {
+				show->showToast(u"Получатель загружается"_q);
 			}
 			return;
 		} else if (!state->flow) {
@@ -14802,6 +14978,11 @@ void Content::setupPinned() {
 				show,
 				QString(),
 				nullptr));
+		});
+	});
+	const auto nftWallet = addPill(u"NFT в кошелёк"_q, [show = _show] {
+		WhenWalletReady(show, [=] {
+			ShowRgNftWalletPicker(show);
 		});
 	});
 	buttons->widthValue(
