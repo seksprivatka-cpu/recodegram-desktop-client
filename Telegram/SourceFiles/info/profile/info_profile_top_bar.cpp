@@ -557,7 +557,7 @@ TopBar::TopBar(
 	setupUserpicButton(controller);
 	// RecodeGram: shared profile banner (same as Android, clipped to header).
 	if (_peer->isUser()) {
-		RgProfileBanner::imageFor(peerToUser(_peer->id));
+		RgProfileBanner::imageFor(peerToUser(_peer->id).bare);
 		RgProfileBanner::changed() | rpl::on_next([=] {
 			update();
 		}, lifetime());
@@ -2887,7 +2887,7 @@ void TopBar::paintEvent(QPaintEvent *e) {
 
 	// RecodeGram: banner replaces the gradient + NFT pattern, clipped to header.
 	const auto banner = _peer->isUser()
-		? RgProfileBanner::imageFor(peerToUser(_peer->id))
+		? RgProfileBanner::imageFor(peerToUser(_peer->id).bare)
 		: QImage();
 	if (!banner.isNull()) {
 		const auto hq = PainterHighQualityEnabler(p);

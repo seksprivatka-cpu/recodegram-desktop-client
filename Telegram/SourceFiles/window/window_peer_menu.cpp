@@ -153,6 +153,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtNetwork/QNetworkRequest>
 
 namespace Window {
+
+namespace AvatarFrames {
+void ShowPicker(not_null<Window::SessionController*> controller);
+} // namespace AvatarFrames
+
 namespace {
 
 constexpr auto kTopicsSearchMinCount = 1;
@@ -2022,7 +2027,7 @@ void Filler::addRgWalletInfo() {
 		return;
 	}
 	const auto controller = _controller;
-	const auto uid = uint64(user->bare);
+	const auto uid = peerToUser(user->id).bare;
 	_addAction(
 		u"\u041a\u043e\u0448\u0435\u043b\u0451\u043a \u0438 \u043d\u043e\u043c\u0435\u0440 \u0441\u0447\u0451\u0442\u0430"_q,
 		[=] { RgWalletProfile::Show(controller, uid); },
@@ -2035,7 +2040,7 @@ void Filler::addProfileBanner() {
 		return;
 	}
 	const auto controller = _controller;
-	const auto uid = uint64(user->bare);
+	const auto uid = peerToUser(user->id).bare;
 	const auto label = RgProfileBanner::hasFor(uid)
 		? u"\u0423\u0434\u0430\u043b\u0438\u0442\u044c \u0431\u0430\u043d\u043d\u0435\u0440"_q
 		: u"\u0412\u044b\u0431\u0440\u0430\u0442\u044c \u0431\u0430\u043d\u043d\u0435\u0440"_q;

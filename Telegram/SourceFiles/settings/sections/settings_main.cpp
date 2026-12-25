@@ -240,7 +240,7 @@ Cover::Cover(
 	refreshQrButtonGeometry(width());
 
 	// RecodeGram: shared profile banner on the self-profile header.
-	RgProfileBanner::imageFor(_user->bare);
+	RgProfileBanner::imageFor(peerToUser(_user->id).bare);
 	RgProfileBanner::changed() | rpl::on_next([=] {
 		update();
 	}, lifetime());
@@ -250,7 +250,7 @@ Cover::~Cover() = default;
 
 void Cover::paintEvent(QPaintEvent *e) {
 	Ui::FixedHeightWidget::paintEvent(e);
-	const auto banner = RgProfileBanner::imageFor(_user->bare);
+	const auto banner = RgProfileBanner::imageFor(peerToUser(_user->id).bare);
 	if (banner.isNull()) {
 		return;
 	}
