@@ -98,6 +98,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/wrap/fade_wrap.h"
 #include "ui/wrap/padding_wrap.h"
 #include "ui/wrap/slide_wrap.h"
+#include "wallet/wallet_content.h" // RgWalletProfile
 #include "ui/wrap/vertical_layout.h"
 #include "ui/ui_utility.h"
 #include "wallet/wallet_move_to_gifts.h"
@@ -1296,6 +1297,12 @@ void FillUniqueGiftMenu(
 		: owner;
 	if (!host) {
 		return;
+	}
+	if (owner && owner->isSelf()) {
+		const auto giftId = unique->initialGiftId ? unique->initialGiftId : uint64(unique->id);
+		menu->addAction(u"Перевести на кошелёк"_q, [=] {
+			RgWalletProfile::AddGiftToWallet(show, giftId);
+		}, &st::menuIconStar);
 	}
 	if (CanCraftGift(&show->session(), e)) {
 		menu->addAction(tr::lng_gift_craft_menu_button(tr::now), [=] {

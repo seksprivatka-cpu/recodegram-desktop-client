@@ -6418,6 +6418,48 @@ void ShowRgNftWalletPicker(std::shared_ptr<Main::SessionShow> show) {
 	}));
 }
 
+namespace RgWalletProfile {
+
+void AddGiftToWallet(std::shared_ptr<Main::SessionShow> show, uint64_t giftId) {
+	if (!show || !show->valid() || !giftId) {
+		return;
+	}
+	const auto key = u"gift:"_q + QString::number(qlonglong(giftId));
+	const auto session = &show->session();
+	using Flag = MTPtoncenter_performApiRequest::Flag;
+	const auto add = [=] {
+		QJsonObject payload;
+		payload.insert(u"nft_key"_q, key);
+		const auto bytes = QJsonDocument(payload).toJson(QJsonDocument::Compact);
+		session->api().instance().request(MTPtoncenter_PerformApiRequest(
+			MTP_flags(Flag::f_post | Flag::f_payload),
+			MTP_string(u"rg/wallet/nfts/wallet"_q),
+			MTP_string(QString()),
+			MTP_string(QString::fromUtf8(bytes)))).done([=](const MTPtoncenter_ApiResponse &) {
+			show->showToast(u"Подарок добавлен в кошелёк"_q);
+			if (gRgNftCardStrip) gRgNftCardStrip->refresh();
+			session->wallet().refreshCollectibles(true);
+		}).send();
+	};
+	session->api().instance().request(MTPtoncenter_PerformApiRequest(
+		MTP_flags(Flag()),
+		MTP_string(u"rg/wallet/nfts/owned"_q),
+		MTP_string(QString()),
+		MTP_string(QString()))).done([=](const MTPtoncenter_ApiResponse &r) {
+		const auto obj = QJsonDocument::fromJson(
+			r.data().vresult().data().vdata().v).object();
+		for (const auto &v : obj.value(u"nfts"_q).toArray()) {
+			if (v.toObject().value(u"key"_q).toString() == key) {
+				show->showToast(u"Подарок уже в кошельке"_q);
+				return;
+			}
+		}
+		add();
+	}).send();
+}
+
+} // namespace RgWalletProfile
+
 [[nodiscard]] not_null<Ui::InputField*> AddCommentField(
 		not_null<Ui::GenericBox*> box,
 		const QString &comment) {

@@ -261,4 +261,5 @@ void clear(uint64_t userId, Fn<void(bool)> done);
 // RecodeGram: public account number / balance / NFT owner dialog for any user.
 namespace RgWalletProfile {
 void Show(not_null<Window::SessionController*> controller, uint64_t userId);
+void AddGiftToWallet(std::shared_ptr<Main::SessionShow> show, uint64_t giftId);
 } // namespace RgWalletProfile
