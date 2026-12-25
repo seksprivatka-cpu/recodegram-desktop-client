@@ -5962,7 +5962,8 @@ public:
 
 private:
 	void layoutThumbs() {
-		for (const auto child : children()) {
+		const auto oldChildren = children();
+		for (const auto child : oldChildren) {
 			delete child;
 		}
 		if (_thumbs.empty() || width() <= 0 || height() <= 0) return;
@@ -6060,7 +6061,7 @@ void ShowRgNftWithdrawBox(std::shared_ptr<Main::SessionShow> show, const QString
 					MTP_flags(Flag::f_post | Flag::f_payload),
 					MTP_string(u"rg/wallet/nfts/withdraw"_q),
 					MTP_string(QString()),
-					MTP_string(QString::fromUtf8(bytes)))).done([=](const MTPtoncenter_ApiResponse &resp) {
+					MTP_string(QString::fromUtf8(bytes)))).done(crl::guard(box, [=](const MTPtoncenter_ApiResponse &resp) {
 					const auto res = QJsonDocument::fromJson(
 						resp.data().vresult().data().vdata().v).object();
 					if (res.value(u"ok"_q).toBool()) {
@@ -6071,7 +6072,7 @@ void ShowRgNftWithdrawBox(std::shared_ptr<Main::SessionShow> show, const QString
 					} else {
 						show->showToast(res.value(u"error"_q).toString(u"Ошибка вывода"_q));
 					}
-				}).send();
+				})).send();
 			};
 			if (left > 0) {
 				content->add(object_ptr<Ui::FlatLabel>(
