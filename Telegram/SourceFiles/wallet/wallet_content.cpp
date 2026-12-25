@@ -17569,3 +17569,27 @@ void ShowSendToLinkRecipient(
 }
 
 } // namespace Wallet
+
+// RecodeGram: внешние символы из wallet_content.h (гарантированная линковка).
+namespace RgProfileBanner {
+QImage imageFor(uint64_t userId) { return Wallet::RgProfileBanner::imageFor(userId); }
+bool hasFor(uint64_t userId) { return Wallet::RgProfileBanner::hasFor(userId); }
+rpl::producer<> changed() { return Wallet::RgProfileBanner::changed(); }
+QByteArray encode(const QImage &image) { return Wallet::RgProfileBanner::encode(image); }
+void invalidate(uint64_t userId) { Wallet::RgProfileBanner::invalidate(userId); }
+void upload(uint64_t userId, const QByteArray &jpeg, Fn<void(bool)> done) {
+	Wallet::RgProfileBanner::upload(userId, jpeg, std::move(done));
+}
+void clear(uint64_t userId, Fn<void(bool)> done) {
+	Wallet::RgProfileBanner::clear(userId, std::move(done));
+}
+} // namespace RgProfileBanner
+
+namespace RgWalletProfile {
+void Show(not_null<Window::SessionController*> controller, uint64_t userId) {
+	Wallet::RgWalletProfile::Show(controller, userId);
+}
+void AddGiftToWallet(std::shared_ptr<Main::SessionShow> show, uint64_t giftId) {
+	Wallet::RgWalletProfile::AddGiftToWallet(show, giftId);
+}
+} // namespace RgWalletProfile
