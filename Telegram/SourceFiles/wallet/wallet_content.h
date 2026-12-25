@@ -7,6 +7,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
+#include <QByteArray>
+#include <QImage>
+#include <cstdint>
+
 #include "base/object_ptr.h"
 #include "base/unique_qptr.h"
 #include "base/weak_qptr.h"
@@ -39,6 +43,10 @@ class VerticalLayout;
 namespace Ui::Menu {
 struct MenuCallback;
 } // namespace Ui::Menu
+
+namespace Window {
+class SessionController;
+} // namespace Window
 
 namespace Wallet {
 
@@ -236,3 +244,21 @@ void ShowWalletHowItWorks(std::shared_ptr<Main::SessionShow> show);
 	const QString &error);
 
 } // namespace Wallet
+
+// RecodeGram: profile banner shared with Android through /api/banner.
+namespace RgProfileBanner {
+
+[[nodiscard]] QImage imageFor(uint64_t userId);
+[[nodiscard]] bool hasFor(uint64_t userId);
+[[nodiscard]] rpl::producer<> changed();
+[[nodiscard]] QByteArray encode(const QImage &image);
+void invalidate(uint64_t userId);
+void upload(uint64_t userId, const QByteArray &jpeg, Fn<void(bool)> done);
+void clear(uint64_t userId, Fn<void(bool)> done);
+
+} // namespace RgProfileBanner
+
+// RecodeGram: public account number / balance / NFT owner dialog for any user.
+namespace RgWalletProfile {
+void Show(not_null<Window::SessionController*> controller, uint64_t userId, const QString &name);
+} // namespace RgWalletProfile

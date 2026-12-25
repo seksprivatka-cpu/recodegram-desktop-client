@@ -69,6 +69,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/boxes/peer_qr_box.h"
 #include "ui/controls/userpic_button.h"
 #include "ui/layers/generic_box.h"
+#include "ui/painter.h"
 #include "ui/new_badges.h"
 #include "ui/power_saving.h"
 #include "ui/rect.h"
@@ -85,6 +86,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/wrap/slide_wrap.h"
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
+#include "wallet/wallet_content.h" // RgProfileBanner
 
 #include <QtGui/QClipboard>
 #include <QtGui/QGuiApplication>
@@ -116,6 +118,7 @@ public:
 	}
 
 private:
+	void paintEvent(QPaintEvent *e) override;
 	void setupChildGeometry();
 	void initViewers();
 	void updatePhoneText();
@@ -235,9 +238,36 @@ Cover::Cover(
 	_qrButton->show();
 	refreshNameGeometry(width());
 	refreshQrButtonGeometry(width());
+
+	// RecodeGram: shared profile banner on the self-profile header.
+	RgProfileBanner::imageFor(_user->bare);
+	RgProfileBanner::changed() | rpl::on_next([=] {
+		update();
+	}, lifetime());
 }
 
 Cover::~Cover() = default;
+
+void Cover::paintEvent(QPaintEvent *e) {
+	Ui::FixedHeightWidget::paintEvent(e);
+	const auto banner = RgProfileBanner::imageFor(_user->bare);
+	if (banner.isNull()) {
+		return;
+	}
+	auto p = QPainter(this);
+	const auto hq = PainterHighQualityEnabler(p);
+	const auto rect = e->region().boundingRect();
+	p.setClipRect(rect);
+	const auto scale = std::max(
+		width() / float(banner.width()),
+		height() / float(banner.height()));
+	const auto bw = banner.width() * scale;
+	const auto bh = banner.height() * scale;
+	p.drawImage(
+		QRectF((width() - bw) / 2., (height() - bh) / 2., bw, bh),
+		banner);
+	p.fillRect(rect, QColor(0, 0, 0, 46));
+}
 
 void Cover::setupChildGeometry() {
 	using namespace rpl::mappers;

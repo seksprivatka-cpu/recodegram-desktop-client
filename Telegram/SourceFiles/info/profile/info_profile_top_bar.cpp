@@ -95,6 +95,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/menu/menu_add_action_callback_factory.h"
 #include "ui/widgets/popup_menu.h"
 #include "ui/widgets/shadow.h"
+#include "wallet/wallet_content.h" // RgProfileBanner
 #include "ui/widgets/tooltip.h"
 #include "ui/wrap/fade_wrap.h"
 #include "window/themes/window_theme.h"
@@ -554,6 +555,13 @@ TopBar::TopBar(
 	setupButtons(controller, descriptor.source);
 	setupSwipeBack(controller);
 	setupUserpicButton(controller);
+	// RecodeGram: shared profile banner (same as Android, clipped to header).
+	if (_peer->isUser()) {
+		RgProfileBanner::imageFor(peerToUser(_peer->id));
+		RgProfileBanner::changed() | rpl::on_next([=] {
+			update();
+		}, lifetime());
+	}
 	if (_hasActions) {
 		_peer->session().changes().peerFlagsValue(
 			_peer,
@@ -2877,7 +2885,33 @@ void TopBar::paintEvent(QPaintEvent *e) {
 	const auto geometry = userpicGeometry();
 	const auto clipBounds = e->region().boundingRect();
 
-	if (_hasGradientBg && _cachedGradient.isNull()) {
+	// RecodeGram: banner replaces the gradient + NFT pattern, clipped to header.
+	const auto banner = _peer->isUser()
+		? RgProfileBanner::imageFor(peerToUser(_peer->id))
+		: QImage();
+	if (!banner.isNull()) {
+		const auto hq = PainterHighQualityEnabler(p);
+		if (clipTouchesRoundedCorners(clipBounds)) {
+			if (_cachedClipPath.isEmpty()) {
+				const auto radius = st::boxRadius;
+				_cachedClipPath.addRoundedRect(
+					rect() + QMargins{ 0, 0, 0, radius + 1 },
+					radius,
+					radius);
+			}
+			p.setClipPath(_cachedClipPath);
+		}
+		const auto scale = std::max(
+			width() / float(banner.width()),
+			height() / float(banner.height()));
+		const auto bw = banner.width() * scale;
+		const auto bh = banner.height() * scale;
+		p.drawImage(
+			QRectF((width() - bw) / 2., (height() - bh) / 2., bw, bh),
+			banner);
+		p.fillRect(rect(), QColor(0, 0, 0, 46));
+	} else {
+		if (_hasGradientBg && _cachedGradient.isNull()) {
 		const auto collectible = effectiveCollectible();
 		const auto colorProfile = effectiveColorProfile();
 		const auto shift = _pillsReserve.current() / 2 + (_hasActions
@@ -2927,6 +2961,7 @@ void TopBar::paintEvent(QPaintEvent *e) {
 	}
 	if (_patternEmoji && _patternEmoji->ready()) {
 		paintAnimatedPattern(p, clipBounds, geometry);
+	}
 	}
 
 	if (clipBounds.bottom() >= geometry.top()

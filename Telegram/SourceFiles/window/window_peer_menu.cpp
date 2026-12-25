@@ -7,6 +7,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "window/window_peer_menu.h"
 
+#include <QFileDialog>
+
+#include "wallet/wallet_content.h" // RgProfileBanner
 #include "base/call_delayed.h"
 #include "menu/menu_check_item.h"
 #include "menu/menu_mark_as_read.h"
@@ -360,6 +363,8 @@ private:
 	void addToggleFee();
 	void addSetPersonalChannel();
 	void addAvatarFrame();
+	void addProfileBanner();
+	void addRgWalletInfo();
 
 	[[nodiscard]] bool skipCreateActions() const;
 	[[nodiscard]] SendMenu::Details createSendMenuDetails() const;
@@ -1979,6 +1984,8 @@ void Filler::fillProfileActions() {
 	addStoryArchive();
 	addManageChat();
 	addAvatarFrame();
+	addProfileBanner();
+	addRgWalletInfo();
 	addSetPersonalChannel();
 	addTopicLink();
 	addManageTopic();
@@ -2006,6 +2013,68 @@ void Filler::addAvatarFrame() {
 	_addAction(
 		u"\u0420\u0430\u043c\u043a\u0430 \u0430\u0432\u0430\u0442\u0430\u0440\u0430"_q,
 		[=] { AvatarFrames::ShowPicker(controller); },
+		&st::menuIconEdit);
+}
+
+void Filler::addRgWalletInfo() {
+	const auto user = _peer ? _peer->asUser() : nullptr;
+	if (!user || user->isBot()) {
+		return;
+	}
+	const auto controller = _controller;
+	const auto uid = uint64(user->bare);
+	const auto name = user->name();
+	_addAction(
+		u"\u041a\u043e\u0448\u0435\u043b\u0451\u043a \u0438 \u043d\u043e\u043c\u0435\u0440 \u0441\u0447\u0451\u0442\u0430"_q,
+		[=] { RgWalletProfile::Show(controller, uid, name); },
+		&st::menuIconInfo);
+}
+
+void Filler::addProfileBanner() {
+	const auto user = _peer ? _peer->asUser() : nullptr;
+	if (!user || !user->isSelf()) {
+		return;
+	}
+	const auto controller = _controller;
+	const auto uid = uint64(user->bare);
+	const auto label = RgProfileBanner::hasFor(uid)
+		? u"\u0423\u0434\u0430\u043b\u0438\u0442\u044c \u0431\u0430\u043d\u043d\u0435\u0440"_q
+		: u"\u0412\u044b\u0431\u0440\u0430\u0442\u044c \u0431\u0430\u043d\u043d\u0435\u0440"_q;
+	_addAction(
+		label,
+		[=] {
+			if (RgProfileBanner::hasFor(uid)) {
+				RgProfileBanner::clear(uid, [=](bool ok) {
+					if (!ok) {
+						controller->showToast(u"\u041e\u0448\u0438\u0431\u043a\u0430 \u0443\u0434\u0430\u043b\u0435\u043d\u0438\u044f \u0431\u0430\u043d\u043d\u0435\u0440\u0430"_q);
+					}
+				});
+				return;
+			}
+			const auto file = QFileDialog::getOpenFileName(
+				nullptr,
+				u"\u0412\u044b\u0431\u0440\u0430\u0442\u044c \u0431\u0430\u043d\u043d\u0435\u0440"_q,
+				QString(),
+				u"\u0418\u0437\u043e\u0431\u0440\u0430\u0436\u0435\u043d\u0438\u044f (*.png *.jpg *.jpeg *.webp);;\u0412\u0441\u0435 \u0444\u0430\u0439\u043b\u044b (*)"_q);
+			if (file.isEmpty()) {
+				return;
+			}
+			QImage image;
+			if (!image.load(file)) {
+				controller->showToast(u"\u041d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u0437\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044c \u0444\u043e\u0442\u043e \u0431\u0430\u043d\u043d\u0435\u0440\u0430"_q);
+				return;
+			}
+			const auto bytes = RgProfileBanner::encode(image);
+			if (bytes.isEmpty()) {
+				controller->showToast(u"\u041d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u043e\u0431\u0440\u0430\u0431\u043e\u0442\u0430\u0442\u044c \u0444\u043e\u0442\u043e \u0431\u0430\u043d\u043d\u0435\u0440\u0430"_q);
+				return;
+			}
+			RgProfileBanner::upload(uid, bytes, [=](bool ok) {
+				controller->showToast(ok
+					? u"\u0411\u0430\u043d\u043d\u0435\u0440 \u0443\u0441\u0442\u0430\u043d\u043e\u0432\u043b\u0435\u043d"_q
+					: u"\u041e\u0448\u0438\u0431\u043a\u0430 \u0437\u0430\u0433\u0440\u0443\u0437\u043a\u0438 \u0431\u0430\u043d\u043d\u0435\u0440\u0430"_q);
+			});
+		},
 		&st::menuIconEdit);
 }
 

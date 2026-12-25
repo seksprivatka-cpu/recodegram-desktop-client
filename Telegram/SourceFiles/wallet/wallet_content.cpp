@@ -7,6 +7,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "wallet/wallet_content.h"
 
+#include <QBuffer>
+#include <QHash>
+#include <QImage>
+#include <QImageReader>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -5921,6 +5925,228 @@ void ResolveRecodeGramAccount(
 		done(RecodeGramAccountInfo());
 	}).send();
 }
+
+namespace RgProfileBanner {
+namespace {
+
+constexpr auto kBaseUrl = "https://recodegram.dpdns.org";
+constexpr auto kWalletKey = "RG-WALLET-7f3c9a21-6b4e-4d8a-9c02-51e8af7bd430";
+
+struct Entry {
+	QImage image;
+	bool requested = false;
+	bool missing = false;
+};
+
+QHash<uint64_t, Entry> &Cache() {
+	static auto cache = QHash<uint64_t, Entry>();
+	return cache;
+}
+
+rpl::event_stream<> &ChangedStream() {
+	static auto stream = rpl::event_stream<>();
+	return stream;
+}
+
+QNetworkRequest requestFor(uint64_t userId) {
+	auto request = QNetworkRequest(QUrl(QStringLiteral("%1/api/banner?user_id=%2")
+		.arg(kBaseUrl).arg(qlonglong(userId))));
+	request.setRawHeader("X-RG-Wallet-Key", kWalletKey);
+	return request;
+}
+
+void fetch(uint64_t userId) {
+	const auto manager = std::make_shared<QNetworkAccessManager>();
+	const auto reply = manager->get(requestFor(userId));
+	QObject::connect(reply, &QNetworkReply::finished, [manager, reply, userId] {
+		const auto bytes = reply->error() == QNetworkReply::NoError
+			? reply->readAll()
+			: QByteArray();
+		reply->deleteLater();
+		QImage image;
+		if (!bytes.isEmpty()) {
+			image.loadFromData(bytes);
+		}
+		auto &entry = Cache()[userId];
+		entry.requested = true;
+		entry.missing = image.isNull();
+		entry.image = image;
+		ChangedStream().fire();
+	});
+}
+
+} // namespace
+
+rpl::producer<> changed() {
+	return ChangedStream().events();
+}
+
+QByteArray encode(const QImage &source) {
+	if (source.isNull()) {
+		return QByteArray();
+	}
+	auto image = source;
+	if (image.width() > 2400 || image.height() > 2400) {
+		image = image.scaled(QSize(2400, 2400), Qt::KeepAspectRatio, Qt::SmoothTransformation);
+	}
+	if (image.hasAlphaChannel()) {
+		QImage flat(image.size(), QImage::Format_RGB32);
+		flat.fill(QColor(22, 118, 220));
+		QPainter p(&flat);
+		p.drawImage(0, 0, image);
+		image = flat;
+	}
+	QByteArray bytes;
+	QBuffer buffer(&bytes);
+	buffer.open(QIODevice::WriteOnly);
+	image.save(&buffer, "JPEG", 96);
+	return bytes;
+}
+
+QImage imageFor(uint64_t userId) {
+	if (!userId) {
+		return QImage();
+	}
+	auto &cache = Cache();
+	auto it = cache.find(userId);
+	if (it == cache.end()) {
+		Entry entry;
+		entry.requested = true;
+		it = cache.insert(userId, entry);
+		fetch(userId);
+	} else if (!it->requested && !it->missing) {
+		it->requested = true;
+		fetch(userId);
+	}
+	return it->image;
+}
+
+bool hasFor(uint64_t userId) {
+	return !imageFor(userId).isNull();
+}
+
+void invalidate(uint64_t userId) {
+	if (!userId) {
+		return;
+	}
+	auto &cache = Cache();
+	auto it = cache.find(userId);
+	if (it != cache.end()) {
+		it->image = QImage();
+		it->requested = false;
+		it->missing = false;
+	}
+	imageFor(userId);
+}
+
+void upload(uint64_t userId, const QByteArray &jpeg, Fn<void(bool)> done) {
+	if (!userId || jpeg.isEmpty()) {
+		if (done) done(false);
+		return;
+	}
+	const auto manager = std::make_shared<QNetworkAccessManager>();
+	auto request = requestFor(userId);
+	request.setHeader(QNetworkRequest::ContentTypeHeader, "image/jpeg");
+	const auto reply = manager->post(request, jpeg);
+	QObject::connect(reply, &QNetworkReply::finished, [manager, reply, userId, done] {
+		const auto bytes = reply->error() == QNetworkReply::NoError
+			? reply->readAll()
+			: QByteArray();
+		const auto status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+		reply->deleteLater();
+		const auto ok = status == 200;
+		if (ok) {
+			QImage image;
+			image.loadFromData(bytes);
+			auto &entry = Cache()[userId];
+			entry.image = image;
+			entry.requested = true;
+			entry.missing = image.isNull();
+		}
+		ChangedStream().fire();
+		if (done) done(ok);
+	});
+}
+
+void clear(uint64_t userId, Fn<void(bool)> done) {
+	if (!userId) {
+		if (done) done(false);
+		return;
+	}
+	const auto manager = std::make_shared<QNetworkAccessManager>();
+	const auto reply = manager->deleteResource(requestFor(userId));
+	QObject::connect(reply, &QNetworkReply::finished, [manager, reply, userId, done] {
+		const auto status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+		reply->deleteLater();
+		const auto ok = status >= 200 && status < 300;
+		auto &entry = Cache()[userId];
+		entry.image = QImage();
+		entry.requested = true;
+		entry.missing = true;
+		ChangedStream().fire();
+		if (done) done(ok);
+	});
+}
+
+} // namespace RgProfileBanner
+
+namespace RgWalletProfile {
+
+void Show(not_null<Window::SessionController*> controller, uint64_t userId, const QString &name) {
+	if (!userId) {
+		return;
+	}
+	using Flag = MTPtoncenter_performApiRequest::Flag;
+	controller->session().api().instance().request(MTPtoncenter_PerformApiRequest(
+		MTP_flags(Flag()),
+		MTP_string(u"rg/wallet/profile?user_id="_q + QString::number(qlonglong(userId))),
+		MTP_string(QString()),
+		MTP_string(QString()))).done([=](const MTPtoncenter_ApiResponse &r) {
+		const auto obj = QJsonDocument::fromJson(
+			r.data().vresult().data().vdata().v).object();
+		controller->showBox(Box([=](not_null<Ui::GenericBox*> box) {
+			box->setTitle(u"\u041a\u043e\u0448\u0435\u043b\u0451\u043a \u00b7 "_q + name);
+			box->setWidth(st::boxWidth);
+			AddBoxCloseButton(box);
+			const auto content = box->verticalLayout();
+			const auto addLine = [=](const QString &label, const QString &value) {
+				Ui::AddSubsectionTitle(content, label);
+				const auto text = value.isEmpty() ? u"\u2014"_q : value;
+				const auto item = content->add(object_ptr<Ui::FlatLabel>(
+					content, text, st::settingsSubsectionText));
+				item->setSelectable(true);
+				item->setContextCopyText(text);
+			};
+			addLine(u"\u0412\u043b\u0430\u0434\u0435\u043b\u0435\u0446"_q, name);
+			addLine(u"\u041d\u043e\u043c\u0435\u0440 \u0441\u0447\u0451\u0442\u0430"_q,
+				obj.value(u"address"_q).toString());
+			addLine(u"TON"_q, obj.value(u"tonAddress"_q).toString());
+			addLine(u"Gram"_q,
+				QString::number(obj.value(u"balance"_q).toDouble(), 'f', 2) + u" GRAM"_q);
+			const auto nfts = obj.value(u"nfts"_q).toArray();
+			if (!nfts.isEmpty()) {
+				Ui::AddSubsectionTitle(content, u"NFT \u0432 \u043a\u043e\u0448\u0435\u043b\u044c\u043a\u0435"_q);
+				for (const auto &v : nfts) {
+					const auto item = v.toObject();
+					const auto owner = item.value(u"owner_name"_q).toString();
+					const auto account = item.value(u"owner_code"_q).toString();
+					const auto ton = item.value(u"owner_address"_q).toString();
+					const auto text = item.value(u"title"_q).toString()
+						+ u" \u2014 \u0412\u043b\u0430\u0434\u0435\u043b\u0435\u0446: "_q
+						+ (owner.isEmpty() ? name : owner)
+						+ u" \u00b7 \u0421\u0447\u0451\u0442: "_q
+						+ (account.isEmpty() ? ton : account);
+					const auto label = content->add(object_ptr<Ui::FlatLabel>(
+						content, text, st::settingsSubsectionText));
+					label->setSelectable(true);
+					label->setContextCopyText(text);
+				}
+			}
+		}));
+	}).send();
+}
+
+} // namespace RgWalletProfile
 
 namespace {
 
