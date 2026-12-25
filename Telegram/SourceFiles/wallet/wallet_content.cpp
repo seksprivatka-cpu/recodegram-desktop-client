@@ -15,6 +15,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPixmap>
 #include <QPointer>
 #include <QRectF>
@@ -5925,11 +5926,11 @@ namespace {
 
 class RgNftCardStrip : public Ui::RpWidget {
 public:
-	RgNftCardStrip(not_null<Ui::RpWidget*> parent, std::shared_ptr<Main::SessionShow> show)
+	RgNftCardStrip(not_null<Ui::RpWidget*> parent, std::shared_ptr<Main::SessionShow> sessionShow)
 	: Ui::RpWidget(parent)
-	, _show(std::move(show)) {
+	, _show(std::move(sessionShow)) {
 		setAttribute(Qt::WA_TransparentForMouseEvents);
-		show();
+		QWidget::show();
 		sizeValue() | rpl::on_next([=](QSize) { layoutThumbs(); }, lifetime());
 		refresh();
 	}
