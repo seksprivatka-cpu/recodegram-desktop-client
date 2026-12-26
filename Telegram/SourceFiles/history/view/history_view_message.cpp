@@ -1215,7 +1215,7 @@ void Message::refreshRightBadge() {
 	}
 	const auto badge = Get<RightBadge>();
 	badge->role = role;
-	badge->tagColor = tagColor;
+	badge->tagColor = (role == BadgeRole::User) ? std::nullopt : tagColor;
 	badge->special = special || (rankText.isEmpty() && !tagText.empty());
 	badge->tagLink = nullptr;
 	badge->ripple = nullptr;
@@ -2681,16 +2681,18 @@ void Message::paintFromName(
 	if (badgeWidth) {
 		p.setPen(stm->msgDateFg);
 		if (const auto badge = Get<RightBadge>()) {
-			const auto badgeColor = badge->tagColor.value_or(
-				(badge->role == BadgeRole::Creator)
+			// RecodeGram: зелёный/фиолетовый цвет и плашка — только для
+			// реальных админов и владельца. Обычный участник всегда серый
+			// и без плашки, даже если в серверном теге есть цветной префикс.
+			const auto badgeColor = (badge->role == BadgeRole::Creator)
 				? st::rankOwnerFg->c
 				: (badge->role == BadgeRole::Admin)
 				? st::rankAdminFg->c
-				: st::rankUserFg->c);
+				: st::rankUserFg->c;
 			const auto badgeLeft = trect.left()
 				+ trect.width()
 				- badge->width;
-			if (badge->role != BadgeRole::User || badge->tagColor.has_value()) {
+			if (badge->role != BadgeRole::User) {
 				auto bgColor = badgeColor;
 				bgColor.setAlphaF(0.15);
 				const auto pill = ComputeBadgePillGeometry(badge);

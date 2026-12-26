@@ -57,11 +57,14 @@ void MemberListRow::setType(Type type) {
 		_tagMode = TagMode::AddTag;
 		_tagText = tr::lng_context_add_my_tag(tr::now);
 	} else if (!_type.rank.isEmpty()) {
-		_tagColor = RecodeRankColor(_type.rank);
-		_tagMode = (_type.rights == Rights::Admin
-			|| _type.rights == Rights::Creator)
-			? TagMode::AdminPill
-			: TagMode::NormalText;
+		// RecodeGram: цвет тега из сервера применяем только к реальным
+		// админам/владельцу; обычный участник всегда серый, без зелёной плашки.
+		const auto isAdminTag = (_type.rights == Rights::Admin
+			|| _type.rights == Rights::Creator);
+		if (isAdminTag) {
+			_tagColor = RecodeRankColor(_type.rank);
+		}
+		_tagMode = isAdminTag ? TagMode::AdminPill : TagMode::NormalText;
 		_tagText = _type.rank;
 	} else if (_type.rights == Rights::Creator) {
 		_tagMode = TagMode::AdminPill;

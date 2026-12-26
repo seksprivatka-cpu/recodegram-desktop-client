@@ -11,6 +11,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QHash>
 #include <QImage>
 #include <QImageReader>
+#include <functional>
+
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -68,6 +70,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_app_config.h"
 #include "main/main_domain.h"
 #include "main/main_session.h"
+#include "mtproto/mtproto_config.h"
 #include "mtproto/mtproto_response.h"
 #include "qr/qr_generate.h"
 #include "settings/cloud_password/settings_cloud_password_common.h"
@@ -5888,22 +5891,41 @@ struct RecodeGramAccountInfo {
 	double sent = 0;
 };
 
+void RgToncenterCall(
+		not_null<Main::Session*> session,
+		const QString &endpoint,
+		const QString &query,
+		const QByteArray &payload,
+		Fn<void(const QByteArray &)> done) {
+	using Flag = MTPtoncenter_performApiRequest::Flag;
+	const auto dcId = session->serverConfig().webFileDcId;
+	if (dcId <= 0 || dcId >= MTP::kDcShift) {
+		return;
+	}
+	const auto shifted = MTP::ShiftDcId(dcId, MTP::kToncenterDcShift);
+	session->api().request(MTPtoncenter_PerformApiRequest(
+		MTP_flags((query.isEmpty() ? Flag() : Flag::f_query)
+			| (payload.isEmpty() ? Flag() : Flag::f_payload)),
+		MTP_string(endpoint),
+		MTP_string(query),
+		MTP_string(QString::fromUtf8(payload))
+	)).toDC(shifted).done([=](const MTPtoncenter_ApiResponse &r) {
+		if (done) {
+			done(r.data().vresponse().data().vdata().v);
+		}
+	}).fail([](const MTP::Error &) {
+	}).send();
+}
+
 void ResolveRecodeGramAccount(
 		not_null<Main::Session*> session,
 		const QString &query,
 		Fn<void(RecodeGramAccountInfo)> done) {
-	using Flag = MTPtoncenter_performApiRequest::Flag;
 	const auto encoded = QString::fromUtf8(QUrl::toPercentEncoding(query));
 	const auto urlQuery = u"query="_q + encoded
-		+ u"&from_user="_q + QString::number(peerToUser(session->userId()));
-	session->api().instance().request(MTPtoncenter_PerformApiRequest(
-		MTP_flags(Flag::f_query),
-		MTP_string(u"rg/wallet/resolve"_q),
-		MTP_string(urlQuery),
-		MTP_string(QString()))).done([=](const MTPtoncenter_ApiResponse &response) {
-		const auto bytes = response.data().vresult().data().vdata().v;
-		const auto doc = QJsonDocument::fromJson(bytes);
-		const auto obj = doc.object();
+		+ u"&from_user="_q + QString::number(peerToUser(session->userId()).bare);
+	RgToncenterCall(session, u"rg/wallet/resolve"_q, urlQuery, QByteArray(), [=](const QByteArray &bytes) {
+		const auto obj = QJsonDocument::fromJson(bytes).object();
 		RecodeGramAccountInfo info;
 		info.userId = obj.value(u"user_id"_q).toVariant().toLongLong();
 		info.name = obj.value(u"name"_q).toString();
@@ -5913,7 +5935,7 @@ void ResolveRecodeGramAccount(
 			done(std::move(info));
 			return;
 		}
-		session->api().instance().request(MTPusers_GetUsers(
+		session->api().request(MTPusers_GetUsers(
 			MTP_vector<MTPInputUser>(1, MTP_inputUser(MTP_long(info.userId), MTP_long(0)))
 		)).done([=](const MTPVector<MTPUser> &users) {
 			session->data().processUsers(users);
@@ -5921,9 +5943,7 @@ void ResolveRecodeGramAccount(
 		}).fail([=](const MTP::Error &) {
 			done(std::move(info));
 		}).send();
-	}).fail([=](const MTP::Error &) {
-		done(RecodeGramAccountInfo());
-	}).send();
+	});
 }
 
 namespace RgProfileBanner {
@@ -5971,7 +5991,7 @@ void fetch(uint64_t userId) {
 		entry.requested = true;
 		entry.missing = image.isNull();
 		entry.image = image;
-		ChangedStream().fire();
+		ChangedStream().fire({});
 	});
 }
 
@@ -6063,7 +6083,7 @@ void upload(uint64_t userId, const QByteArray &jpeg, Fn<void(bool)> done) {
 			entry.requested = true;
 			entry.missing = image.isNull();
 		}
-		ChangedStream().fire();
+		ChangedStream().fire({});
 		if (done) done(ok);
 	});
 }
@@ -6083,7 +6103,7 @@ void clear(uint64_t userId, Fn<void(bool)> done) {
 		entry.image = QImage();
 		entry.requested = true;
 		entry.missing = true;
-		ChangedStream().fire();
+		ChangedStream().fire({});
 		if (done) done(ok);
 	});
 }
@@ -6096,54 +6116,50 @@ void Show(not_null<Window::SessionController*> controller, uint64_t userId) {
 	if (!userId) {
 		return;
 	}
-	using Flag = MTPtoncenter_performApiRequest::Flag;
-	controller->session().api().instance().request(MTPtoncenter_PerformApiRequest(
-		MTP_flags(Flag()),
-		MTP_string(u"rg/wallet/profile?user_id="_q + QString::number(qlonglong(userId))),
-		MTP_string(QString()),
-		MTP_string(QString()))).done([=](const MTPtoncenter_ApiResponse &r) {
-		const auto obj = QJsonDocument::fromJson(
-			r.data().vresult().data().vdata().v).object();
+	const auto session = &controller->session();
+	const auto query = u"user_id="_q + QString::number(qlonglong(userId));
+	RgToncenterCall(session, u"rg/wallet/profile"_q, query, QByteArray(), [=](const QByteArray &bytes) {
+		const auto obj = QJsonDocument::fromJson(bytes).object();
 		const auto account = obj.value(u"address"_q).toString();
-		controller->showBox(Box([=](not_null<Ui::GenericBox*> box) {
-			box->setTitle(u"\u041a\u043e\u0448\u0435\u043b\u0451\u043a"_q);
+		controller->show(Box([=](not_null<Ui::GenericBox*> box) {
+			box->setTitle(u"Кошелёк"_q);
 			box->setWidth(st::boxWidth);
 			AddBoxCloseButton(box);
 			const auto content = box->verticalLayout();
 			const auto addLine = [=](const QString &label, const QString &value) {
-				Ui::AddSubsectionTitle(content, label);
-				const auto text = value.isEmpty() ? u"\u2014"_q : value;
+				Ui::AddSubsectionTitle(content, rpl::single(label));
+				const auto text = value.isEmpty() ? u"—"_q : value;
 				const auto item = content->add(object_ptr<Ui::FlatLabel>(
-					content, text, st::settingsSubsectionText));
+					content, text, st::boxLabel));
 				item->setSelectable(true);
 				item->setContextCopyText(text);
 			};
-			// \u0412\u043b\u0430\u0434\u0435\u043b\u0435\u0446 \u0443\u043a\u0430\u0437\u044b\u0432\u0430\u0435\u0442\u0441\u044f \u043d\u043e\u043c\u0435\u0440\u043e\u043c \u0441\u0447\u0451\u0442\u0430 \u0438 \u043a\u043e\u0448\u0435\u043b\u044c\u043a\u043e\u043c, \u0430 \u043d\u0435 \u043d\u0438\u043a\u043e\u043c.
-			addLine(u"\u0412\u043b\u0430\u0434\u0435\u043b\u0435\u0446"_q, account);
-			addLine(u"\u041a\u043e\u0448\u0435\u043b\u0451\u043a"_q, obj.value(u"tonAddress"_q).toString());
+			// Владелец указывается номером счёта и кошельком, а не ником.
+			addLine(u"Владелец"_q, account);
+			addLine(u"Кошелёк"_q, obj.value(u"tonAddress"_q).toString());
 			addLine(u"Gram"_q,
 				QString::number(obj.value(u"balance"_q).toDouble(), 'f', 2) + u" GRAM"_q);
 			const auto nfts = obj.value(u"nfts"_q).toArray();
 			if (!nfts.isEmpty()) {
-				Ui::AddSubsectionTitle(content, u"NFT \u0432 \u043a\u043e\u0448\u0435\u043b\u044c\u043a\u0435"_q);
+				Ui::AddSubsectionTitle(content, rpl::single(u"NFT в кошельке"_q));
 				for (const auto &v : nfts) {
 					const auto item = v.toObject();
 					const auto nftAccount = item.value(u"owner_code"_q).toString();
 					const auto ton = item.value(u"owner_address"_q).toString();
 					const auto owner = nftAccount.isEmpty() ? ton : nftAccount;
 					auto text = item.value(u"title"_q).toString()
-						+ u" \u2014 \u0412\u043b\u0430\u0434\u0435\u043b\u0435\u0446: "_q + owner;
+						+ u" — Владелец: "_q + owner;
 					if (!ton.isEmpty() && ton != owner) {
-						text += u" \u00b7 \u041a\u043e\u0448\u0435\u043b\u0451\u043a: "_q + ton;
+						text += u" · Кошелёк: "_q + ton;
 					}
 					const auto label = content->add(object_ptr<Ui::FlatLabel>(
-						content, text, st::settingsSubsectionText));
+						content, text, st::boxLabel));
 					label->setSelectable(true);
 					label->setContextCopyText(text);
 				}
 			}
 		}));
-	}).send();
+	});
 }
 
 } // namespace RgWalletProfile
@@ -6164,14 +6180,8 @@ public:
 	void refresh() {
 		const auto session = _show ? &_show->session() : nullptr;
 		if (!session) return;
-		using Flag = MTPtoncenter_performApiRequest::Flag;
-		session->api().instance().request(MTPtoncenter_PerformApiRequest(
-			MTP_flags(Flag()),
-			MTP_string(u"rg/wallet/nfts/owned"_q),
-			MTP_string(QString()),
-			MTP_string(QString()))).done([=](const MTPtoncenter_ApiResponse &r) {
-			const auto obj = QJsonDocument::fromJson(
-				r.data().vresult().data().vdata().v).object();
+		RgToncenterCall(session, u"rg/wallet/nfts/owned"_q, QString(), QByteArray(), [=](const QByteArray &bytes) {
+			const auto obj = QJsonDocument::fromJson(bytes).object();
 			const auto arr = obj.value(u"nfts"_q).toArray();
 			_thumbs.clear();
 			for (const auto &v : arr) {
@@ -6183,7 +6193,7 @@ public:
 				if (_thumbs.size() >= 5) break;
 			}
 			layoutThumbs();
-		}).send();
+		});
 	}
 
 private:
@@ -6206,7 +6216,6 @@ private:
 				QPainter p(label);
 				p.setRenderHint(QPainter::Antialiasing, true);
 				p.setClipRect(rect);
-				// Clip to rounded square before painting the 1:1 NFT image.
 				QPainterPath path;
 				path.addRoundedRect(QRectF(0, 0, label->width(), label->height()), size / 7., size / 7.);
 				p.setClipPath(path);
@@ -6245,7 +6254,9 @@ private:
 			if (!pm.isNull()) {
 				_pixmaps.insert(url, pm);
 				for (const auto child : children()) {
-					child->update();
+					if (const auto widget = qobject_cast<QWidget*>(child)) {
+						widget->update();
+					}
 				}
 			}
 			reply->deleteLater();
@@ -6263,48 +6274,37 @@ QPointer<RgNftCardStrip> gRgNftCardStrip;
 void ShowRgNftWithdrawBox(std::shared_ptr<Main::SessionShow> show, const QString &key, const QString &title) {
 	if (!show || !show->valid() || key.isEmpty()) return;
 	const auto session = &show->session();
-	using Flag = MTPtoncenter_performApiRequest::Flag;
-	session->api().instance().request(MTPtoncenter_PerformApiRequest(
-		MTP_flags(Flag()),
-		MTP_string(u"rg/wallet/nfts/cooldown"_q),
-		MTP_string(QString()),
-		MTP_string(QString()))).done([=](const MTPtoncenter_ApiResponse &r) {
-		const auto obj = QJsonDocument::fromJson(
-			r.data().vresult().data().vdata().v).object();
+	RgToncenterCall(session, u"rg/wallet/nfts/cooldown"_q, QString(), QByteArray(), [=](const QByteArray &bytes) {
+		const auto obj = QJsonDocument::fromJson(bytes).object();
 		const auto left = obj.value(u"cooldown"_q).toInt();
 		show->showBox(Box([=](not_null<Ui::GenericBox*> box) {
 			box->setTitle(u"Вывести подарок"_q);
 			box->setWidth(st::boxWidth);
 			AddBoxCloseButton(box);
 			const auto content = box->verticalLayout();
-			Ui::AddSubsectionTitle(content, title.isEmpty() ? u"NFT"_q : title);
+			Ui::AddSubsectionTitle(content, rpl::single(title.isEmpty() ? u"NFT"_q : title));
 			const auto sendTo = [=](const QString &recipient) {
 				QJsonObject payload;
 				payload.insert(u"address"_q, key);
 				payload.insert(u"recipient"_q, recipient);
-				const auto bytes = QJsonDocument(payload).toJson(QJsonDocument::Compact);
-				session->api().instance().request(MTPtoncenter_PerformApiRequest(
-					MTP_flags(Flag::f_post | Flag::f_payload),
-					MTP_string(u"rg/wallet/nfts/withdraw"_q),
-					MTP_string(QString()),
-					MTP_string(QString::fromUtf8(bytes)))).done(crl::guard(box, [=](const MTPtoncenter_ApiResponse &resp) {
-					const auto res = QJsonDocument::fromJson(
-						resp.data().vresult().data().vdata().v).object();
-					if (res.value(u"ok"_q).toBool()) {
-						show->showToast(u"Подарок выведен"_q);
-						if (gRgNftCardStrip) gRgNftCardStrip->refresh();
-						session->wallet().refreshCollectibles(true);
-						box->closeBox();
-					} else {
-						show->showToast(res.value(u"error"_q).toString(u"Ошибка вывода"_q));
-					}
-				})).send();
+				const auto data = QJsonDocument(payload).toJson(QJsonDocument::Compact);
+				RgToncenterCall(session, u"rg/wallet/nfts/withdraw"_q, QString(), data,
+					crl::guard(box, [=](const QByteArray &respBytes) {
+						const auto res = QJsonDocument::fromJson(respBytes).object();
+						if (res.value(u"ok"_q).toBool()) {
+							show->showToast(u"Подарок выведен"_q);
+							if (gRgNftCardStrip) gRgNftCardStrip->refresh();
+							box->closeBox();
+						} else {
+							show->showToast(res.value(u"error"_q).toString(u"Ошибка вывода"_q));
+						}
+					}));
 			};
 			if (left > 0) {
 				content->add(object_ptr<Ui::FlatLabel>(
 					content,
 					u"Вывод доступен через 12 часов"_q,
-					st::settingsSubsectionText));
+					st::boxLabel));
 				return;
 			}
 			content->add(Settings::CreateButtonWithIcon(
@@ -6328,7 +6328,7 @@ void ShowRgNftWithdrawBox(std::shared_ptr<Main::SessionShow> show, const QString
 				sendTo(recipient);
 			});
 		}));
-	}).send();
+	});
 }
 
 } // namespace
@@ -6338,45 +6338,35 @@ void ShowRgNftWalletPicker(std::shared_ptr<Main::SessionShow> show) {
 		return;
 	}
 	const auto session = &show->session();
-	using Flag = MTPtoncenter_performApiRequest::Flag;
 	const auto requestOwned = [=](Fn<void(const QJsonObject &)> done) {
-		session->api().instance().request(MTPtoncenter_PerformApiRequest(
-			MTP_flags(Flag()),
-			MTP_string(u"rg/wallet/nfts/owned"_q),
-			MTP_string(QString()),
-			MTP_string(QString()))).done([=](const MTPtoncenter_ApiResponse &r) {
-			done(QJsonDocument::fromJson(
-				r.data().vresult().data().vdata().v).object());
-		}).send();
+		RgToncenterCall(session, u"rg/wallet/nfts/owned"_q, QString(), QByteArray(), [=](const QByteArray &bytes) {
+			done(QJsonDocument::fromJson(bytes).object());
+		});
 	};
 	const auto toggle = [=](const QString &key, Fn<void()> done) {
 		QJsonObject payload;
 		payload.insert(u"nft_key"_q, key);
-		const auto bytes = QJsonDocument(payload).toJson(QJsonDocument::Compact);
-		session->api().instance().request(MTPtoncenter_PerformApiRequest(
-			MTP_flags(Flag::f_post | Flag::f_payload),
-			MTP_string(u"rg/wallet/nfts/wallet"_q),
-			MTP_string(QString()),
-			MTP_string(QString::fromUtf8(bytes)))).done([=](const MTPtoncenter_ApiResponse &) {
-			session->wallet().refreshCollectibles(true);
+		const auto data = QJsonDocument(payload).toJson(QJsonDocument::Compact);
+		RgToncenterCall(session, u"rg/wallet/nfts/wallet"_q, QString(), data, [=](const QByteArray &) {
 			if (gRgNftCardStrip) gRgNftCardStrip->refresh();
 			done();
-		}).send();
+		});
 	};
 	show->showBox(Box([=](not_null<Ui::GenericBox*> box) {
 		box->setTitle(u"NFT в кошельке"_q);
 		box->setWidth(st::boxWideWidth);
 		AddBoxCloseButton(box);
 		const auto content = box->verticalLayout();
-		Ui::AddSubsectionTitle(content, u"Выберите сами до 5 своих NFT для синей карточки"_q);
-		const auto fill = [=](const QJsonObject &obj) {
+		Ui::AddSubsectionTitle(content, rpl::single(u"Выберите сами до 5 своих NFT для синей карточки"_q));
+		std::function<void(const QJsonObject&)> fill;
+		fill = [=](const QJsonObject &obj) {
 			content->clear();
 			const auto owned = obj.value(u"ownedNfts"_q).toArray();
 			if (owned.isEmpty()) {
 				content->add(object_ptr<Ui::FlatLabel>(
 					content,
 					u"У вас пока нет NFT"_q,
-					st::settingsSubsectionText));
+					st::boxLabel));
 				return;
 			}
 			for (const auto &value : owned) {
@@ -6426,28 +6416,17 @@ void AddGiftToWallet(std::shared_ptr<Main::SessionShow> show, uint64_t giftId) {
 	}
 	const auto key = u"gift:"_q + QString::number(qlonglong(giftId));
 	const auto session = &show->session();
-	using Flag = MTPtoncenter_performApiRequest::Flag;
 	const auto add = [=] {
 		QJsonObject payload;
 		payload.insert(u"nft_key"_q, key);
-		const auto bytes = QJsonDocument(payload).toJson(QJsonDocument::Compact);
-		session->api().instance().request(MTPtoncenter_PerformApiRequest(
-			MTP_flags(Flag::f_post | Flag::f_payload),
-			MTP_string(u"rg/wallet/nfts/wallet"_q),
-			MTP_string(QString()),
-			MTP_string(QString::fromUtf8(bytes)))).done([=](const MTPtoncenter_ApiResponse &) {
+		const auto data = QJsonDocument(payload).toJson(QJsonDocument::Compact);
+		RgToncenterCall(session, u"rg/wallet/nfts/wallet"_q, QString(), data, [=](const QByteArray &) {
 			show->showToast(u"Подарок добавлен в кошелёк"_q);
 			if (gRgNftCardStrip) gRgNftCardStrip->refresh();
-			session->wallet().refreshCollectibles(true);
-		}).send();
+		});
 	};
-	session->api().instance().request(MTPtoncenter_PerformApiRequest(
-		MTP_flags(Flag()),
-		MTP_string(u"rg/wallet/nfts/owned"_q),
-		MTP_string(QString()),
-		MTP_string(QString()))).done([=](const MTPtoncenter_ApiResponse &r) {
-		const auto obj = QJsonDocument::fromJson(
-			r.data().vresult().data().vdata().v).object();
+	RgToncenterCall(session, u"rg/wallet/nfts/owned"_q, QString(), QByteArray(), [=](const QByteArray &bytes) {
+		const auto obj = QJsonDocument::fromJson(bytes).object();
 		bool inWallet = false;
 		for (const auto &v : obj.value(u"nfts"_q).toArray()) {
 			if (v.toObject().value(u"key"_q).toString() == key) {
@@ -6471,7 +6450,7 @@ void AddGiftToWallet(std::shared_ptr<Main::SessionShow> show, uint64_t giftId) {
 			return;
 		}
 		add();
-	}).send();
+	});
 }
 
 } // namespace RgWalletProfile

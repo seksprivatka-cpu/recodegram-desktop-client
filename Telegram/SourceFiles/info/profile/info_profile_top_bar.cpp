@@ -557,7 +557,7 @@ TopBar::TopBar(
 	setupUserpicButton(controller);
 	// RecodeGram: shared profile banner (same as Android, clipped to header).
 	if (_peer->isUser()) {
-		RgProfileBanner::imageFor(peerToUser(_peer->id).bare);
+		(void)RgProfileBanner::imageFor(peerToUser(_peer->id).bare);
 		RgProfileBanner::changed() | rpl::on_next([=] {
 			update();
 		}, lifetime());
