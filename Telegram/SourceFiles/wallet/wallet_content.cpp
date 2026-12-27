@@ -6122,7 +6122,7 @@ void Show(not_null<Window::SessionController*> controller, uint64_t userId) {
 		const auto obj = QJsonDocument::fromJson(bytes).object();
 		const auto account = obj.value(u"address"_q).toString();
 		controller->show(Box([=](not_null<Ui::GenericBox*> box) {
-			box->setTitle(u"Кошелёк"_q);
+			box->setTitle(u"Баланс GRAM"_q);
 			box->setWidth(st::boxWidth);
 			AddBoxCloseButton(box);
 			const auto content = box->verticalLayout();
@@ -6134,9 +6134,8 @@ void Show(not_null<Window::SessionController*> controller, uint64_t userId) {
 				item->setSelectable(true);
 				item->setContextCopyText(text);
 			};
-			// Владелец указывается номером счёта и кошельком, а не ником.
+			// Владелец указывается номером счёта, без ника и адреса кошелька.
 			addLine(u"Владелец"_q, account);
-			addLine(u"Кошелёк"_q, obj.value(u"tonAddress"_q).toString());
 			addLine(u"Gram"_q,
 				QString::number(obj.value(u"balance"_q).toDouble(), 'f', 2) + u" GRAM"_q);
 			const auto nfts = obj.value(u"nfts"_q).toArray();
@@ -6147,11 +6146,8 @@ void Show(not_null<Window::SessionController*> controller, uint64_t userId) {
 					const auto nftAccount = item.value(u"owner_code"_q).toString();
 					const auto ton = item.value(u"owner_address"_q).toString();
 					const auto owner = nftAccount.isEmpty() ? ton : nftAccount;
-					auto text = item.value(u"title"_q).toString()
+					const auto text = item.value(u"title"_q).toString()
 						+ u" — Владелец: "_q + owner;
-					if (!ton.isEmpty() && ton != owner) {
-						text += u" · Кошелёк: "_q + ton;
-					}
 					const auto label = content->add(object_ptr<Ui::FlatLabel>(
 						content, text, st::boxLabel));
 					label->setSelectable(true);
@@ -6384,8 +6380,7 @@ void ShowRgNftWalletPicker(std::shared_ptr<Main::SessionShow> show) {
 					: u"○ "_q)
 					+ title
 					+ (num > 0 ? u" #"_q + QString::number(num) : QString())
-					+ (owner.isEmpty() ? QString() : u"\nВладелец: "_q + owner)
-					+ (!wallet.isEmpty() && wallet != owner ? u"\nКошелёк: "_q + wallet : QString());
+					+ (owner.isEmpty() ? QString() : u"\nВладелец: "_q + owner);
 				const auto button = content->add(Settings::CreateButtonWithIcon(
 					content,
 					rpl::single(label),
@@ -15463,7 +15458,7 @@ void Content::setupPinned() {
 				nullptr));
 		});
 	});
-	const auto nftWallet = addPill(u"NFT в кошелёк"_q, [show = _show] {
+	const auto nftWallet = addPill(rpl::single(u"NFT в кошелёк"_q), [show = _show] {
 		WhenWalletReady(show, [=] {
 			ShowRgNftWalletPicker(show);
 		});
