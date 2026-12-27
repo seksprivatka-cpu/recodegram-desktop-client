@@ -6311,7 +6311,8 @@ void ShowRgNftWithdrawBox(std::shared_ptr<Main::SessionShow> show, const QString
 				content,
 				st::walletCommentField,
 				Ui::InputField::Mode::NoNewlines,
-				u"@username друга"_q));
+				rpl::single(u"@username друга"_q),
+				QString()));
 			content->add(Settings::CreateButtonWithIcon(
 				content,
 				rpl::single(u"Отправить другу по @username"_q),
