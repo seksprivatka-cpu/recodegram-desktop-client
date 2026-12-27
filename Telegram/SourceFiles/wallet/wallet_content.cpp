@@ -4541,13 +4541,15 @@ void WalletReceiveBox(
 	const auto &padding = st::walletReceivePlatePadding;
 	const auto font = st::walletReceiveAddressFont->monospace();
 	const auto hintFont = st::walletReceiveHintFont;
+	const auto groups = (address.size() + kAddressGroup - 1) / kAddressGroup;
+	const auto lines = (groups + kReceiveGroupsPerLine - 1) / kReceiveGroupsPerLine;
 	const auto groupWidth = font->width(address.left(kAddressGroup));
 	const auto spaceWidth = font->width(QChar(' '));
 	const auto lineWidth = kReceiveGroupsPerLine * groupWidth
 		+ (kReceiveGroupsPerLine - 1) * spaceWidth;
 	const auto lineHeight = font->height + st::walletReceiveAddressLineSkip;
-	const auto blockHeight = kReceiveLines * font->height
-		+ (kReceiveLines - 1) * st::walletReceiveAddressLineSkip;
+	const auto blockHeight = lines * font->height
+		+ (lines - 1) * st::walletReceiveAddressLineSkip;
 	const auto qrLeft = padding.left();
 	const auto qrTop = padding.top();
 	const auto addressTop = qrTop + qrSide + st::walletReceiveAddressTopSkip;
@@ -4578,7 +4580,7 @@ void WalletReceiveBox(
 		p.drawImage(qrLeft, qrTop, state->image);
 		p.setFont(font);
 		const auto left = (plate->width() - lineWidth) / 2;
-		for (auto i = 0; i != kAddressLength / kAddressGroup; ++i) {
+		for (auto i = 0; i != groups; ++i) {
 			const auto line = i / kReceiveGroupsPerLine;
 			const auto column = i % kReceiveGroupsPerLine;
 			p.setPen((i % 2)
@@ -4711,12 +4713,11 @@ void WalletReceiveBox(
 void ShowWalletReceiveBox(
 		not_null<Main::Session*> session,
 		std::shared_ptr<Ui::Show> show) {
-	auto &wallet = session->wallet();
-	const auto address = wallet.addressFriendly(false);
-	if (address.size() != kAddressLength) {
-		return;
-	}
-	show->showBox(Box(WalletReceiveBox, session, address));
+	RgOwnAccount::Request(session, [=](const QString &code) {
+		if (!code.isEmpty()) {
+			show->showBox(Box(WalletReceiveBox, session, code));
+		}
+	});
 }
 
 [[nodiscard]] Ui::LayerStackWidget *BoxLayerStack(
@@ -5945,6 +5946,84 @@ void ResolveRecodeGramAccount(
 		}).send();
 	});
 }
+
+namespace RgOwnAccount {
+
+// RecodeGram: единый номер счёта Recode-Gram-XXXX-... на ПК и телефоне.
+// Код выдаёт /api/wallet/profile через rg/wallet/profile — тот же самый,
+// что показывает Android и который сервер принимает при переводах GRAM.
+namespace {
+QMap<uint64_t, QString> gRgAccountCodes;
+QMap<uint64_t, std::vector<Fn<void(QString)>>> gRgAccountWaiters;
+QMap<uint64_t, int> gRgAccountTries;
+} // namespace
+
+QString Cached(not_null<Main::Session*> session) {
+	return gRgAccountCodes.value(session->userId().bare);
+}
+
+void Request(not_null<Main::Session*> session, Fn<void(QString)> done) {
+	const auto uid = session->userId().bare;
+	const auto fallback = session->wallet().addressFriendly(false);
+	if (!uid) {
+		if (done) done(fallback);
+		return;
+	}
+	const auto cached = gRgAccountCodes.value(uid);
+	if (!cached.isEmpty()) {
+		if (done) done(cached);
+		return;
+	}
+	auto &waiters = gRgAccountWaiters[uid];
+	if (done) {
+		waiters.push_back(std::move(done));
+	}
+	if (waiters.size() > 1) {
+		return;
+	}
+	const auto finish = [=](const QString &result) {
+		const auto callbacks = base::take(gRgAccountWaiters[uid]);
+		for (const auto &cb : callbacks) {
+			if (cb) cb(result);
+		}
+	};
+	using Flag = MTPtoncenter_performApiRequest::Flag;
+	const auto dcId = session->serverConfig().webFileDcId;
+	if (dcId <= 0 || dcId >= MTP::kDcShift) {
+		// Web-file DC может быть ещё не известен при старте — повторим запрос.
+		if (gRgAccountTries[uid] < 5) {
+			++gRgAccountTries[uid];
+			base::call_delayed(1500, session, [=] {
+				Request(session, nullptr);
+			});
+		} else {
+			finish(fallback);
+		}
+		return;
+	}
+	const auto shifted = MTP::ShiftDcId(dcId, MTP::kToncenterDcShift);
+	const auto query = u"user_id="_q + QString::number(qlonglong(uid));
+	session->api().request(MTPtoncenter_PerformApiRequest(
+		MTP_flags(Flag::f_query),
+		MTP_string(u"rg/wallet/profile"_q),
+		MTP_string(query),
+		MTP_string(QString())
+	)).toDC(shifted).done([=](const MTPtoncenter_ApiResponse &r) {
+		const auto bytes = r.data().vresponse().data().vdata().v;
+		const auto obj = QJsonDocument::fromJson(bytes).object();
+		const auto code = obj.value(u"address"_q).toString();
+		if (code.startsWith(u"Recode-Gram-"_q)) {
+			gRgAccountCodes[uid] = code;
+			finish(code);
+		} else {
+			finish(fallback);
+		}
+	}).fail([=](const MTP::Error &) {
+		finish(fallback);
+	}).send();
+}
+
+} // namespace RgOwnAccount
 
 namespace RgProfileBanner {
 namespace {
@@ -14531,12 +14610,15 @@ Card::Card(
 , _nameStyle(st::defaultTextStyle)
 , _look(crl::guard(this, [=] { invalidateCache(); })) {
 	_nameStyle.font = st::walletCardNameFont->monospace();
-	auto friendly = address
-		? std::move(address)
-		: CardAddressValue(&_show->session());
-	std::move(friendly) | rpl::on_next([=](const QString &value) {
-		setAddress(value);
-	}, lifetime());
+	if (address) {
+		setAddress(*address);
+	} else {
+		const auto session = &_show->session();
+		setAddress(RgOwnAccount::Cached(session));
+		RgOwnAccount::Request(session, crl::guard(this, [=](const QString &code) {
+			setAddress(code);
+		}));
+	}
 
 	std::move(name) | rpl::on_next([=](TextWithEntities name) {
 		_name.setMarkedText(
@@ -14617,7 +14699,15 @@ QRect Card::restRect() const {
 
 void Card::setAddress(const QString &address) {
 	_addressLine1 = _addressLine2 = QString();
-	if (address.size() == kAddressLength) {
+	if (address.startsWith(u"Recode-Gram-"_q)) {
+		const auto split = 16;
+		if (address.size() > split) {
+			_addressLine1 = address.left(split);
+			_addressLine2 = address.mid(split);
+		} else {
+			_addressLine1 = address;
+		}
+	} else if (address.size() == kAddressLength) {
 		_addressLine1 = GroupedAddressLine(address, 0);
 		_addressLine2 = GroupedAddressLine(address, kAddressLength / 2);
 	}
