@@ -4710,6 +4710,12 @@ void WalletReceiveBox(
 	}, buy->lifetime());
 }
 
+namespace RgOwnAccount {
+// Определение ниже в этом же файле; объявляем заранее для ShowWalletReceiveBox.
+QString Cached(not_null<Main::Session*> session);
+void Request(not_null<Main::Session*> session, Fn<void(QString)> done);
+} // namespace RgOwnAccount
+
 void ShowWalletReceiveBox(
 		not_null<Main::Session*> session,
 		std::shared_ptr<Ui::Show> show) {
@@ -14611,7 +14617,9 @@ Card::Card(
 , _look(crl::guard(this, [=] { invalidateCache(); })) {
 	_nameStyle.font = st::walletCardNameFont->monospace();
 	if (address) {
-		setAddress(*address);
+		std::move(address) | rpl::on_next([=](const QString &value) {
+			setAddress(value);
+		}, lifetime());
 	} else {
 		const auto session = &_show->session();
 		setAddress(RgOwnAccount::Cached(session));
