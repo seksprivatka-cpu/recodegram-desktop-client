@@ -74,3 +74,12 @@ jobs:
             out\Debug\RecodeGram.exe
             out\Debug\Telegram.exe
           if-no-files-found: error
+
+      - name: Upload pdb for crash symbolication
+        uses: actions/upload-artifact@v4
+        with:
+          name: RecodeGram-Windows-pdb
+          path: |
+            out\Debug\*.pdb
+          if-no-files-found: warn
+          compression-level: 9
