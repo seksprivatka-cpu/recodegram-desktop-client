@@ -28,6 +28,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtGui/QDesktopServices>
 #include <QtCore/QStandardPaths>
 #include <QtCore/QTimer>
+#include <QtCore/QDir>
+#include <QtCore/QFile>
+#include <QtCore/QJsonDocument>
+#include <QtCore/QJsonObject>
 
 namespace {
 
@@ -317,6 +321,28 @@ LastCrashedWindow::LastCrashedWindow(
 	: std::make_unique<UpdaterData>(this))
 , _launch(std::move(launch)) {
 	excludeReportUsername();
+
+	// RecodeGram: сохранить отчёт о падении и отправить на наш сервер,
+	// чтобы ошибки ПК-клиента можно было разобрать и исправить.
+	if (!_reportTextNoUsername.isEmpty()) {
+		const auto dir = QStandardPaths::writableLocation(
+			QStandardPaths::DownloadLocation) + u"/RecodeGramCrashes"_q;
+		QDir().mkpath(dir);
+		QFile out(dir + u"/crash.txt"_q);
+		if (out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+			const auto text = _reportTextNoUsername.toUtf8();
+			out.write(text.left(180000));
+		}
+		QJsonObject payload;
+		payload.insert(u"app"_q, u"RecodeGram Desktop"_q);
+		payload.insert(u"version"_q, getReportField(qstr("version"), qstr("Version:")));
+		payload.insert(u"text"_q, _reportTextNoUsername.left(170000));
+		QNetworkRequest req(QUrl(u"https://recodegram.dpdns.org/crash"_q));
+		req.setHeader(QNetworkRequest::ContentTypeHeader, u"application/json"_q);
+		const auto reply = _sendManager.post(
+			req, QJsonDocument(payload).toJson(QJsonDocument::Compact));
+		reply->setParent(this);
+	}
 
 	if (!cInstallBetaVersion() && !cAlphaVersion()) {
 		// Currently accept crash reports only from testers.
