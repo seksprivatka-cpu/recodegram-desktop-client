@@ -11,6 +11,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QHash>
 #include <QImage>
 #include <QImageReader>
+#include <QLinearGradient>
+#include <QSet>
 #include <functional>
 
 #include <QJsonArray>
@@ -6031,6 +6033,18 @@ void Request(not_null<Main::Session*> session, Fn<void(QString)> done) {
 
 } // namespace RgOwnAccount
 
+namespace {
+
+QNetworkAccessManager *RgHttpManager() {
+	// One long-lived manager for all RecodeGram HTTP requests. Replies are
+	// deleted with deleteLater(); the manager must outlive them, otherwise
+	// the pending DeferredDelete event hits an already deleted reply.
+	static auto manager = new QNetworkAccessManager();
+	return manager;
+}
+
+} // namespace
+
 namespace RgProfileBanner {
 namespace {
 
@@ -6061,9 +6075,8 @@ QNetworkRequest requestFor(uint64_t userId) {
 }
 
 void fetch(uint64_t userId) {
-	const auto manager = std::make_shared<QNetworkAccessManager>();
-	const auto reply = manager->get(requestFor(userId));
-	QObject::connect(reply, &QNetworkReply::finished, [manager, reply, userId] {
+	const auto reply = RgHttpManager()->get(requestFor(userId));
+	QObject::connect(reply, &QNetworkReply::finished, [reply, userId] {
 		const auto bytes = reply->error() == QNetworkReply::NoError
 			? reply->readAll()
 			: QByteArray();
@@ -6149,11 +6162,10 @@ void upload(uint64_t userId, const QByteArray &jpeg, Fn<void(bool)> done) {
 		if (done) done(false);
 		return;
 	}
-	const auto manager = std::make_shared<QNetworkAccessManager>();
 	auto request = requestFor(userId);
 	request.setHeader(QNetworkRequest::ContentTypeHeader, "image/jpeg");
-	const auto reply = manager->post(request, jpeg);
-	QObject::connect(reply, &QNetworkReply::finished, [manager, reply, userId, done] {
+	const auto reply = RgHttpManager()->post(request, jpeg);
+	QObject::connect(reply, &QNetworkReply::finished, [reply, userId, done] {
 		const auto bytes = reply->error() == QNetworkReply::NoError
 			? reply->readAll()
 			: QByteArray();
@@ -6178,9 +6190,8 @@ void clear(uint64_t userId, Fn<void(bool)> done) {
 		if (done) done(false);
 		return;
 	}
-	const auto manager = std::make_shared<QNetworkAccessManager>();
-	const auto reply = manager->deleteResource(requestFor(userId));
-	QObject::connect(reply, &QNetworkReply::finished, [manager, reply, userId, done] {
+	const auto reply = RgHttpManager()->deleteResource(requestFor(userId));
+	QObject::connect(reply, &QNetworkReply::finished, [reply, userId, done] {
 		const auto status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
 		reply->deleteLater();
 		const auto ok = status >= 200 && status < 300;
@@ -6194,6 +6205,96 @@ void clear(uint64_t userId, Fn<void(bool)> done) {
 }
 
 } // namespace RgProfileBanner
+
+namespace {
+
+class RgNftInfoRow final : public Ui::RpWidget {
+public:
+	RgNftInfoRow(
+		not_null<Ui::RpWidget*> parent,
+		QString image,
+		QString title,
+		QString owner)
+	: Ui::RpWidget(parent)
+	, _url(std::move(image))
+	, _title(std::move(title))
+	, _owner(std::move(owner)) {
+		setFixedHeight(60);
+		paintRequest() | rpl::on_next([=](QRect rect) {
+			QPainter p(this);
+			p.setRenderHint(QPainter::Antialiasing, true);
+			p.setClipRect(rect);
+			const auto thumb = QRectF(0, 8, 44, 44);
+			QPainterPath path;
+			path.addRoundedRect(thumb, 10, 10);
+			p.save();
+			p.setClipPath(path);
+			if (!_pixmap.isNull()) {
+				const auto pm = _pixmap.scaled(
+					QSize(44, 44),
+					Qt::KeepAspectRatioByExpanding,
+					Qt::SmoothTransformation);
+				p.drawPixmap(
+					thumb.x() + (44 - pm.width()) / 2,
+					thumb.y() + (44 - pm.height()) / 2,
+					pm);
+			} else {
+				QLinearGradient gradient(thumb.topLeft(), thumb.bottomRight());
+				gradient.setColorAt(0., QColor(0x33, 0x91, 0xD4, 70));
+				gradient.setColorAt(1., QColor(0x22, 0x9A, 0xF0, 35));
+				p.fillRect(thumb, gradient);
+			}
+			p.restore();
+			p.setPen(QPen(QColor(0x33, 0x91, 0xD4, 110), 1));
+			p.setBrush(Qt::NoBrush);
+			p.drawRoundedRect(thumb.adjusted(0.5, 0.5, -0.5, -0.5), 10, 10);
+			const auto textLeft = 56;
+			const auto avail = std::max(10, width() - textLeft - 4);
+			p.setFont(st::semiboldFont);
+			p.setPen(st::windowFg);
+			p.drawText(
+				QRect(textLeft, 6, avail, 22),
+				Qt::AlignLeft | Qt::AlignVCenter,
+				st::semiboldFont->elided(_title, avail));
+			p.setFont(st::normalFont);
+			p.setPen(st::windowSubTextFg);
+			p.drawText(
+				QRect(textLeft, 27, avail, 24),
+				Qt::AlignLeft | Qt::AlignVCenter,
+				st::normalFont->elided(_owner, avail));
+		}, lifetime());
+		load();
+	}
+
+private:
+	void load() {
+		if (_url.isEmpty()) {
+			return;
+		}
+		const auto guard = QPointer<RgNftInfoRow>(this);
+		const auto reply = RgHttpManager()->get(QNetworkRequest(QUrl(_url)));
+		QObject::connect(reply, &QNetworkReply::finished, [guard, reply] {
+			const auto bytes = (reply->error() == QNetworkReply::NoError)
+				? reply->readAll()
+				: QByteArray();
+			if (guard && !bytes.isEmpty()) {
+				QPixmap pm;
+				if (pm.loadFromData(bytes) && !pm.isNull()) {
+					guard->_pixmap = std::move(pm);
+					guard->update();
+				}
+			}
+			reply->deleteLater();
+		});
+	}
+
+	QString _url;
+	QString _title;
+	QString _owner;
+	QPixmap _pixmap;
+};
+
+} // namespace
 
 namespace RgWalletProfile {
 
@@ -6231,12 +6332,23 @@ void Show(not_null<Window::SessionController*> controller, uint64_t userId) {
 					const auto nftAccount = item.value(u"owner_code"_q).toString();
 					const auto ton = item.value(u"owner_address"_q).toString();
 					const auto owner = nftAccount.isEmpty() ? ton : nftAccount;
-					const auto text = item.value(u"title"_q).toString()
-						+ u" — Владелец: "_q + owner;
-					const auto label = content->add(object_ptr<Ui::FlatLabel>(
-						content, text, st::boxLabel));
-					label->setSelectable(true);
-					label->setContextCopyText(text);
+					const auto title = item.value(u"title"_q).toString();
+					const auto num = item.value(u"num"_q).toInt();
+					const auto name = title
+						+ (num > 0 ? u" #"_q + QString::number(num) : QString());
+					const auto image = item.value(u"image"_q).toString();
+					const auto holder = content->add(
+						object_ptr<Ui::FixedHeightWidget>(content, 60));
+					const auto row = Ui::CreateChild<RgNftInfoRow>(
+						holder,
+						image,
+						name,
+						u"Владелец: "_q + owner);
+					row->setGeometry(0, 0, holder->width(), 60);
+					holder->widthValue(
+					) | rpl::on_next([row](int width) {
+						row->setGeometry(0, 0, width, 60);
+					}, row->lifetime());
 				}
 			}
 		}));
@@ -6261,19 +6373,22 @@ public:
 	void refresh() {
 		const auto session = _show ? &_show->session() : nullptr;
 		if (!session) return;
-		RgToncenterCall(session, u"rg/wallet/nfts/owned"_q, QString(), QByteArray(), [=](const QByteArray &bytes) {
+		const auto guard = QPointer<RgNftCardStrip>(this);
+		RgToncenterCall(session, u"rg/wallet/nfts/owned"_q, QString(), QByteArray(), [guard](const QByteArray &bytes) {
+			if (!guard) return;
 			const auto obj = QJsonDocument::fromJson(bytes).object();
 			const auto arr = obj.value(u"nfts"_q).toArray();
-			_thumbs.clear();
+			guard->_thumbs.clear();
+			guard->_failed.clear();
 			for (const auto &v : arr) {
 				const auto item = v.toObject();
 				const auto image = item.value(u"image"_q).toString();
 				if (!image.isEmpty()) {
-					_thumbs.push_back(image);
+					guard->_thumbs.push_back(image);
 				}
-				if (_thumbs.size() >= 5) break;
+				if (guard->_thumbs.size() >= 5) break;
 			}
-			layoutThumbs();
+			guard->layoutThumbs();
 		});
 	}
 
@@ -6285,40 +6400,53 @@ private:
 		}
 		if (_thumbs.empty() || width() <= 0 || height() <= 0) return;
 		const auto count = int(_thumbs.size());
-		const auto gap = width() / 36;
+		const auto gap = std::max(6, width() / 40);
 		const auto size = std::min((width() - gap * (count - 1)) / count, height());
 		const auto total = size * count + gap * (count - 1);
 		auto x = (width() - total) / 2;
 		const auto y = (height() - size) / 2;
 		for (const auto &url : _thumbs) {
 			const auto label = Ui::CreateChild<Ui::RpWidget>(this);
+			label->setAttribute(Qt::WA_TransparentForMouseEvents);
 			label->setGeometry(x, y, size, size);
 			label->paintRequest() | rpl::on_next([=](QRect rect) {
 				QPainter p(label);
 				p.setRenderHint(QPainter::Antialiasing, true);
+				p.setRenderHint(QPainter::SmoothPixmapTransform, true);
 				p.setClipRect(rect);
+				const auto w = label->width();
+				const auto h = label->height();
+				const auto radius = std::max(8., std::min(w, h) / 5.5);
+				const auto box = QRectF(0, 0, w, h);
 				QPainterPath path;
-				path.addRoundedRect(QRectF(0, 0, label->width(), label->height()), size / 7., size / 7.);
-				p.setClipPath(path);
+				path.addRoundedRect(box, radius, radius);
 				if (!_pixmaps.contains(url)) {
 					loadImage(url);
 				}
+				p.save();
+				p.setClipPath(path);
 				const auto it = _pixmaps.constFind(url);
 				if (it != _pixmaps.constEnd() && !it->isNull()) {
 					const auto pm = it->scaled(
-						QSize(label->width(), label->height()),
+						QSize(w, h),
 						Qt::KeepAspectRatioByExpanding,
 						Qt::SmoothTransformation);
-					p.drawPixmap(
-						(label->width() - pm.width()) / 2,
-						(label->height() - pm.height()) / 2,
-						pm);
+					p.drawPixmap((w - pm.width()) / 2, (h - pm.height()) / 2, pm);
 				} else {
-					p.fillRect(0, 0, label->width(), label->height(), QColor(255, 255, 255, 65));
+					QLinearGradient gradient(0, 0, w, h);
+					gradient.setColorAt(0., QColor(255, 255, 255, 80));
+					gradient.setColorAt(1., QColor(255, 255, 255, 35));
+					p.fillRect(box, gradient);
 				}
-				p.setPen(QPen(QColor(255, 255, 255, 110), 1));
+				QLinearGradient sheen(0, 0, 0, h);
+				sheen.setColorAt(0., QColor(255, 255, 255, 45));
+				sheen.setColorAt(0.45, QColor(255, 255, 255, 0));
+				sheen.setColorAt(1., QColor(0, 0, 0, 35));
+				p.fillRect(box, sheen);
+				p.restore();
+				p.setPen(QPen(QColor(255, 255, 255, 150), 1.5));
 				p.setBrush(Qt::NoBrush);
-				p.drawRoundedRect(QRectF(0.5, 0.5, label->width() - 1, label->height() - 1), size / 7., size / 7.);
+				p.drawRoundedRect(box.adjusted(0.75, 0.75, -0.75, -0.75), radius, radius);
 			}, label->lifetime());
 			label->show();
 			x += size + gap;
@@ -6326,27 +6454,40 @@ private:
 	}
 
 	void loadImage(const QString &url) {
-		const auto manager = new QNetworkAccessManager(this);
-		const auto reply = manager->get(QNetworkRequest(QUrl(url)));
-		QObject::connect(reply, &QNetworkReply::finished, [=] {
+		if (url.isEmpty()
+			|| _pixmaps.contains(url)
+			|| _pending.contains(url)
+			|| _failed.contains(url)) {
+			return;
+		}
+		_pending.insert(url);
+		const auto guard = QPointer<RgNftCardStrip>(this);
+		const auto reply = RgHttpManager()->get(QNetworkRequest(QUrl(url)));
+		QObject::connect(reply, &QNetworkReply::finished, [guard, url, reply] {
 			const auto bytes = reply->error() == QNetworkReply::NoError ? reply->readAll() : QByteArray();
 			QPixmap pm;
 			pm.loadFromData(bytes);
-			if (!pm.isNull()) {
-				_pixmaps.insert(url, pm);
-				for (const auto child : children()) {
-					if (const auto widget = qobject_cast<QWidget*>(child)) {
-						widget->update();
+			if (guard) {
+				guard->_pending.remove(url);
+				if (!pm.isNull()) {
+					guard->_pixmaps.insert(url, pm);
+					for (const auto child : guard->children()) {
+						if (const auto widget = qobject_cast<QWidget*>(child)) {
+							widget->update();
+						}
 					}
+				} else {
+					guard->_failed.insert(url);
 				}
 			}
 			reply->deleteLater();
-			manager->deleteLater();
 		});
 	}
 
 	std::shared_ptr<Main::SessionShow> _show;
 	QStringList _thumbs;
+	QSet<QString> _pending;
+	QSet<QString> _failed;
 	QMap<QString, QPixmap> _pixmaps;
 };
 

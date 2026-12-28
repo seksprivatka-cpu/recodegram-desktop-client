@@ -4483,6 +4483,12 @@ namespace AvatarFrames {
 constexpr auto kBaseUrl = "https://recodegram.dpdns.org";
 constexpr auto kWalletKey = "RG-WALLET-7f3c9a21-6b4e-4d8a-9c02-51e8af7bd430";
 
+QNetworkAccessManager *HttpManager() {
+	// Long-lived manager so pending DeferredDelete events never outlive it.
+	static auto manager = new QNetworkAccessManager();
+	return manager;
+}
+
 struct Option {
 	const char *id;
 	QString label;
@@ -4533,15 +4539,14 @@ void RefreshSelfUser(not_null<Window::SessionController*> controller) {
 }
 
 void SaveFrame(not_null<Window::SessionController*> controller, const QString &frame) {
-	const auto manager = std::make_shared<QNetworkAccessManager>();
 	QNetworkRequest request(QUrl(QStringLiteral("%1/api/wallet/avatar-frame").arg(kBaseUrl)));
 	request.setRawHeader("X-RG-Wallet-Key", kWalletKey);
 	request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json; charset=utf-8");
 	QJsonObject body;
 	body.insert("user_id", QJsonValue(qlonglong(controller->session().userId().bare)));
 	body.insert("frame", frame);
-	const auto reply = manager->post(request, QJsonDocument(body).toJson(QJsonDocument::Compact));
-	QObject::connect(reply, &QNetworkReply::finished, [manager, reply, controller, frame] {
+	const auto reply = HttpManager()->post(request, QJsonDocument(body).toJson(QJsonDocument::Compact));
+	QObject::connect(reply, &QNetworkReply::finished, [reply, controller, frame] {
 		const auto ok = reply->error() == QNetworkReply::NoError
 			&& reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 200;
 		reply->deleteLater();
@@ -4576,12 +4581,11 @@ void OpenPicker(not_null<Window::SessionController*> controller, const QString &
 }
 
 void ShowPicker(not_null<Window::SessionController*> controller) {
-	const auto manager = std::make_shared<QNetworkAccessManager>();
 	QNetworkRequest request(QUrl(QStringLiteral("%1/api/wallet/avatar-frame?user_id=%2")
 		.arg(kBaseUrl).arg(qlonglong(controller->session().userId().bare))));
 	request.setRawHeader("X-RG-Wallet-Key", kWalletKey);
-	const auto reply = manager->get(request);
-	QObject::connect(reply, &QNetworkReply::finished, [manager, reply, controller] {
+	const auto reply = HttpManager()->get(request);
+	QObject::connect(reply, &QNetworkReply::finished, [reply, controller] {
 		QString current;
 		if (reply->error() == QNetworkReply::NoError) {
 			const auto doc = QJsonDocument::fromJson(reply->readAll());
