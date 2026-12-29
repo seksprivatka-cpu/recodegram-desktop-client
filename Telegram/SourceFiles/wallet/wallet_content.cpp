@@ -6174,16 +6174,16 @@ void upload(uint64_t userId, const QByteArray &jpeg, Fn<void(bool)> done) {
 	auto request = requestFor(userId);
 	request.setHeader(QNetworkRequest::ContentTypeHeader, "image/jpeg");
 	const auto reply = RgHttpManager()->post(request, jpeg);
-	QObject::connect(reply, &QNetworkReply::finished, [reply, userId, done] {
-		const auto bytes = reply->error() == QNetworkReply::NoError
-			? reply->readAll()
-			: QByteArray();
+	QObject::connect(reply, &QNetworkReply::finished, [reply, userId, done, jpeg] {
+		reply->readAll();
 		const auto status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
 		reply->deleteLater();
 		const auto ok = status == 200;
 		if (ok) {
+			// POST /api/banner returns {"ok":true}, not the image, so decode
+			// the JPEG bytes we have just uploaded to refresh the local cache.
 			QImage image;
-			image.loadFromData(bytes);
+			image.loadFromData(jpeg);
 			auto &entry = Cache()[userId];
 			entry.image = image;
 			entry.requested = true;
