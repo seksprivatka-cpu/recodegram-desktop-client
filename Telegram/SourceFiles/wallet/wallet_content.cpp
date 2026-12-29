@@ -164,6 +164,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtGui/QClipboard>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QKeyEvent>
+#include <QtGui/QMouseEvent>
+#include <QtGui/QWheelEvent>
 #include <QtGui/QPainterPath>
 #include <QtSvg/QSvgRenderer>
 #include <QtWidgets/QTextEdit>
@@ -260,6 +262,8 @@ constexpr auto kRowEmojiDiamondBottom = 62. / 72.;
 class BalanceInk;
 class Card;
 class InfoIsland;
+class RgCardEditorOverlay;
+struct RgCardStyleState;
 class InfoIslandEntry;
 class SendingHistoryRow;
 struct SendingRow;
@@ -424,6 +428,9 @@ private:
 	Ui::FixedHeightWidget *_cardPlaceholder = nullptr;
 	Card *_card = nullptr;
 	Ui::AbstractButton *_cardButton = nullptr;
+	std::shared_ptr<RgCardStyleState> _rgCardState;
+	RgCardEditorOverlay *_rgCardOverlay = nullptr;
+	Ui::RoundButton *_rgDecorButton = nullptr;
 	std::unique_ptr<SendingRow> _sendingRow;
 	std::unique_ptr<DiamondFlight> _diamondFlight;
 	QRect _paintedInk;
@@ -457,6 +464,7 @@ public:
 	void setLook(CardLook look, CardLookChange change = {});
 	[[nodiscard]] rpl::producer<bool> lookTransitionValue() const;
 	[[nodiscard]] CardMarkTint markTint(const BalanceInk &ink) const;
+	void setRgCardState(std::shared_ptr<RgCardStyleState> state);
 
 protected:
 	void paintEvent(QPaintEvent *e) override;
@@ -480,6 +488,7 @@ private:
 	QPointer<QWidget> _paintOwner;
 	rpl::event_stream<> _invalidations;
 	CardLookTransition _look;
+	std::shared_ptr<RgCardStyleState> _rgCardState;
 	QImage _cache;
 	float64 _cacheAngle = 0.;
 	std::unique_ptr<CardAngle> _angle;
@@ -6359,139 +6368,566 @@ void Show(not_null<Window::SessionController*> controller, uint64_t userId) {
 
 namespace {
 
-class RgNftCardStrip : public Ui::RpWidget {
-public:
-	RgNftCardStrip(not_null<Ui::RpWidget*> parent, std::shared_ptr<Main::SessionShow> sessionShow)
-	: Ui::RpWidget(parent)
-	, _show(std::move(sessionShow)) {
-		setAttribute(Qt::WA_TransparentForMouseEvents);
-		QWidget::show();
-		sizeValue() | rpl::on_next([=](QSize) { layoutThumbs(); }, lifetime());
-		refresh();
+const QString &RgDefaultVerticalCode() {
+	static const auto value = u"GRAMS • RECODEGRAM • DIAMOND • WALLET • GRAM • "_q;
+	return value;
+}
+
+QJsonObject RgDefaultCardStyle() {
+	QJsonObject result;
+	result.insert(u"theme"_q, 0);
+	result.insert(u"holder"_q, QString());
+	result.insert(u"verticalCode"_q, RgDefaultVerticalCode());
+	result.insert(u"stickers"_q, QJsonArray());
+	result.insert(u"custom"_q, false);
+	return result;
+}
+
+struct RgCardSticker {
+	QString key;
+	QString modelUrl;
+	float64 x = 0.5;
+	float64 y = 0.5;
+	float64 size = 0.42;
+	float64 rot = 0.;
+};
+
+struct RgCardItem {
+	QString key;
+	QString title;
+	QString modelUrl;
+	int num = 0;
+	bool inWallet = false;
+};
+
+struct RgCardStyleState {
+	explicit RgCardStyleState(Main::Session *session)
+	: session(session) {
+		style = RgDefaultCardStyle();
+		verticalCode = RgDefaultVerticalCode();
 	}
 
-	void refresh() {
-		const auto session = _show ? &_show->session() : nullptr;
-		if (!session) return;
-		const auto guard = QPointer<RgNftCardStrip>(this);
-		RgToncenterCall(session, u"rg/wallet/nfts/owned"_q, QString(), QByteArray(), [guard](const QByteArray &bytes) {
-			if (!guard) return;
-			const auto obj = QJsonDocument::fromJson(bytes).object();
-			const auto arr = obj.value(u"nfts"_q).toArray();
-			guard->_thumbs.clear();
-			guard->_failed.clear();
-			for (const auto &v : arr) {
-				const auto item = v.toObject();
-				const auto image = item.value(u"image"_q).toString();
-				if (!image.isEmpty()) {
-					guard->_thumbs.push_back(image);
-				}
-				if (guard->_thumbs.size() >= 5) break;
+	Main::Session *session = nullptr;
+	QJsonObject style;
+	QString verticalCode;
+	std::vector<RgCardSticker> stickers;
+	std::vector<RgCardItem> items;
+	QHash<QString, QImage> models;
+	QSet<QString> loading;
+	QString selected;
+	bool loaded = false;
+	bool editing = false;
+	Fn<void()> repaint;
+	Fn<void()> changed;
+};
+
+[[nodiscard]] RgCardSticker *RgFindCardSticker(
+		RgCardStyleState &state,
+		const QString &key) {
+	for (auto &sticker : state.stickers) {
+		if (sticker.key == key) {
+			return &sticker;
+		}
+	}
+	return nullptr;
+}
+
+[[nodiscard]] const RgCardSticker *RgFindCardSticker(
+		const RgCardStyleState &state,
+		const QString &key) {
+	for (const auto &sticker : state.stickers) {
+		if (sticker.key == key) {
+			return &sticker;
+		}
+	}
+	return nullptr;
+}
+
+[[nodiscard]] const RgCardItem *RgFindCardItem(
+		const RgCardStyleState &state,
+		const QString &key) {
+	for (const auto &item : state.items) {
+		if (item.key == key) {
+			return &item;
+		}
+	}
+	return nullptr;
+}
+
+[[nodiscard]] QSizeF RgCardStickerSize(
+		const RgCardStyleState &state,
+		const RgCardSticker &sticker,
+		QSize card) {
+	const auto height = sticker.size * card.height();
+	const auto image = state.models.value(sticker.modelUrl);
+	const auto width = (!image.isNull() && image.height() > 0)
+		? (height * image.width() / float64(image.height()))
+		: height;
+	return QSizeF(width, height);
+}
+
+[[nodiscard]] RgCardSticker *RgCardStickerAt(
+		RgCardStyleState &state,
+		QPointF point,
+		QSize card) {
+	for (auto i = int(state.stickers.size()); i != 0; --i) {
+		auto &sticker = state.stickers[size_t(i - 1)];
+		const auto box = RgCardStickerSize(state, sticker, card);
+		const auto center = QPointF(
+			sticker.x * card.width(),
+			sticker.y * card.height());
+		const auto local = QTransform().rotate(-sticker.rot).map(
+			point - center);
+		if (std::abs(local.x()) <= box.width() / 2. + 4.
+			&& std::abs(local.y()) <= box.height() / 2. + 4.) {
+			return &sticker;
+		}
+	}
+	return nullptr;
+}
+
+void RgLoadCardModel(
+		const std::shared_ptr<RgCardStyleState> &state,
+		const QString &url) {
+	if (!state || url.isEmpty()
+		|| state->models.contains(url)
+		|| state->loading.contains(url)) {
+		return;
+	}
+	state->loading.insert(url);
+	const auto weak = std::weak_ptr<RgCardStyleState>(state);
+	const auto reply = RgHttpManager()->get(QNetworkRequest(QUrl(url)));
+	QObject::connect(reply, &QNetworkReply::finished, [weak, url, reply] {
+		auto bytes = (reply->error() == QNetworkReply::NoError)
+			? reply->readAll()
+			: QByteArray();
+		reply->deleteLater();
+		QImage image;
+		if (!bytes.isEmpty()) {
+			QBuffer buffer(&bytes);
+			buffer.open(QIODevice::ReadOnly);
+			QImageReader reader(&buffer, "webp");
+			image = reader.read();
+			if (image.isNull()) {
+				image.loadFromData(bytes);
 			}
-			guard->layoutThumbs();
+		}
+		if (!image.isNull()) {
+			image = image.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+		}
+		const auto alive = weak.lock();
+		if (!alive) {
+			return;
+		}
+		alive->loading.remove(url);
+		if (!image.isNull()) {
+			alive->models.insert(url, image);
+		}
+		if (alive->repaint) {
+			alive->repaint();
+		}
+	});
+}
+
+void RgApplyCardState(
+		const std::shared_ptr<RgCardStyleState> &state,
+		const QByteArray &bytes) {
+	if (!state) {
+		return;
+	}
+	const auto obj = QJsonDocument::fromJson(bytes).object();
+	auto style = obj.value(u"cardStyle"_q).toObject();
+	if (style.isEmpty()) {
+		style = RgDefaultCardStyle();
+	} else {
+		auto defaults = RgDefaultCardStyle();
+		for (auto it = defaults.begin(); it != defaults.end(); ++it) {
+			if (!style.contains(it.key())) {
+				style.insert(it.key(), it.value());
+			}
+		}
+	}
+	state->style = style;
+	const auto code = style.value(u"verticalCode"_q).toString();
+	state->verticalCode = code.isEmpty() ? RgDefaultVerticalCode() : code;
+
+	auto items = std::vector<RgCardItem>();
+	const auto addItem = [&](const QJsonObject &item) {
+		RgCardItem parsed;
+		parsed.key = item.value(u"key"_q).toString();
+		if (parsed.key.isEmpty()) {
+			return;
+		}
+		parsed.title = item.value(u"title"_q).toString();
+		if (parsed.title.isEmpty()) {
+			parsed.title = parsed.key;
+		}
+		parsed.num = item.value(u"num"_q).toInt();
+		parsed.modelUrl = item.value(u"modelImage"_q).toString();
+		parsed.inWallet = item.value(u"inWallet"_q).toBool();
+		if (parsed.modelUrl.isEmpty()) {
+			return;
+		}
+		if (ranges::any_of(items, [&](const RgCardItem &other) {
+				return other.key == parsed.key;
+			})) {
+			return;
+		}
+		items.push_back(std::move(parsed));
+	};
+	for (const auto &value : obj.value(u"ownedNfts"_q).toArray()) {
+		addItem(value.toObject());
+	}
+	if (items.empty()) {
+		for (const auto &value : obj.value(u"nfts"_q).toArray()) {
+			addItem(value.toObject());
+		}
+	}
+	ranges::stable_sort(items, ranges::greater(), [](const RgCardItem &item) {
+		return item.inWallet;
+	});
+	state->items = std::move(items);
+
+	auto stickers = std::vector<RgCardSticker>();
+	for (const auto &value : style.value(u"stickers"_q).toArray()) {
+		const auto entry = value.toObject();
+		RgCardSticker sticker;
+		sticker.key = entry.value(u"key"_q).toString();
+		const auto item = RgFindCardItem(*state, sticker.key);
+		if (!item) {
+			continue;
+		}
+		sticker.modelUrl = item->modelUrl;
+		sticker.x = std::clamp(entry.value(u"x"_q).toDouble(0.5), 0., 1.);
+		sticker.y = std::clamp(entry.value(u"y"_q).toDouble(0.5), 0., 1.);
+		sticker.size = std::clamp(
+			entry.value(u"size"_q).toDouble(0.42), 0.08, 1.6);
+		sticker.rot = entry.value(u"rot"_q).toDouble(0.);
+		stickers.push_back(std::move(sticker));
+	}
+	state->stickers = std::move(stickers);
+	state->loaded = true;
+	if (!state->selected.isEmpty()
+		&& !RgFindCardSticker(*state, state->selected)) {
+		state->selected.clear();
+	}
+}
+
+void RgRefreshCardState(
+		const std::shared_ptr<RgCardStyleState> &state,
+		Fn<void()> done = {}) {
+	if (!state || !state->session) {
+		return;
+	}
+	const auto weak = std::weak_ptr<RgCardStyleState>(state);
+	RgToncenterCall(
+		state->session,
+		u"rg/wallet/state"_q,
+		QString(),
+		QByteArray(),
+		[weak, done](const QByteArray &bytes) {
+			const auto alive = weak.lock();
+			if (!alive) {
+				return;
+			}
+			RgApplyCardState(alive, bytes);
+			for (const auto &sticker : alive->stickers) {
+				RgLoadCardModel(alive, sticker.modelUrl);
+			}
+			if (alive->repaint) {
+				alive->repaint();
+			}
+			if (alive->changed) {
+				alive->changed();
+			}
+			if (done) {
+				done();
+			}
 		});
+}
+
+void RgSaveCardState(const std::shared_ptr<RgCardStyleState> &state) {
+	if (!state || !state->session) {
+		return;
+	}
+	auto stickers = QJsonArray();
+	for (const auto &sticker : state->stickers) {
+		QJsonObject entry;
+		entry.insert(u"key"_q, sticker.key);
+		entry.insert(u"x"_q, sticker.x);
+		entry.insert(u"y"_q, sticker.y);
+		entry.insert(u"size"_q, sticker.size);
+		entry.insert(u"rot"_q, sticker.rot);
+		stickers.append(entry);
+	}
+	state->style.insert(u"stickers"_q, stickers);
+	state->style.insert(u"verticalCode"_q, state->verticalCode);
+	QJsonObject payload;
+	payload.insert(u"style"_q, state->style);
+	const auto data = QJsonDocument(payload).toJson(QJsonDocument::Compact);
+	RgToncenterCall(
+		state->session,
+		u"rg/wallet/card"_q,
+		QString(),
+		data,
+		[](const QByteArray &) {});
+}
+
+void RgRemoveCardSticker(
+		const std::shared_ptr<RgCardStyleState> &state,
+		const QString &key) {
+	if (!state) {
+		return;
+	}
+	const auto it = std::find_if(
+		state->stickers.begin(),
+		state->stickers.end(),
+		[&](const RgCardSticker &sticker) {
+			return sticker.key == key;
+		});
+	if (it == state->stickers.end()) {
+		return;
+	}
+	state->stickers.erase(it);
+	if (state->selected == key) {
+		state->selected.clear();
+	}
+	RgSaveCardState(state);
+	if (state->changed) {
+		state->changed();
+	}
+}
+
+void RgToggleCardSticker(
+		const std::shared_ptr<RgCardStyleState> &state,
+		const QString &key) {
+	if (!state) {
+		return;
+	}
+	if (RgFindCardSticker(*state, key)) {
+		RgRemoveCardSticker(state, key);
+		return;
+	}
+	const auto item = RgFindCardItem(*state, key);
+	if (!item) {
+		return;
+	}
+	static const std::array<std::array<float64, 2>, 6> kSlots = {{
+		{{ 0.30, 0.46 }},
+		{{ 0.70, 0.46 }},
+		{{ 0.50, 0.28 }},
+		{{ 0.50, 0.74 }},
+		{{ 0.34, 0.72 }},
+		{{ 0.66, 0.28 }},
+	}};
+	const auto index = int(state->stickers.size()) % int(kSlots.size());
+	RgCardSticker sticker;
+	sticker.key = key;
+	sticker.modelUrl = item->modelUrl;
+	sticker.x = kSlots[size_t(index)][0];
+	sticker.y = kSlots[size_t(index)][1];
+	sticker.size = 0.42;
+	sticker.rot = 0.;
+	RgLoadCardModel(state, sticker.modelUrl);
+	state->stickers.push_back(std::move(sticker));
+	state->selected = key;
+	RgSaveCardState(state);
+	if (state->changed) {
+		state->changed();
+	}
+}
+
+class RgCardEditorOverlay final : public Ui::RpWidget {
+public:
+	RgCardEditorOverlay(
+		not_null<Ui::RpWidget*> parent,
+		std::shared_ptr<RgCardStyleState> state)
+	: Ui::RpWidget(parent)
+	, _state(std::move(state)) {
+		setMouseTracking(true);
+		setFocusPolicy(Qt::StrongFocus);
+		setAttribute(Qt::WA_TransparentForMouseEvents);
+		hide();
+	}
+
+	void sync(bool editing, bool folded) {
+		const auto active = editing && !folded;
+		if (active != _active) {
+			_active = active;
+			setAttribute(Qt::WA_TransparentForMouseEvents, !active);
+			setVisible(active);
+			if (active) {
+				raise();
+				setFocus(Qt::OtherFocusReason);
+			}
+		} else if (active) {
+			raise();
+		}
+		if (active) {
+			update();
+		}
+	}
+
+protected:
+	void paintEvent(QPaintEvent *e) override {
+		if (!_state || !_active) {
+			return;
+		}
+		auto p = QPainter(this);
+		p.setRenderHint(QPainter::Antialiasing, true);
+		const auto card = size();
+		for (const auto &sticker : _state->stickers) {
+			const auto strong = (sticker.key == _state->selected);
+			const auto box = RgCardStickerSize(*_state, sticker, card);
+			const auto center = QPointF(
+				sticker.x * card.width(),
+				sticker.y * card.height());
+			p.save();
+			p.translate(center);
+			p.rotate(sticker.rot);
+			p.setBrush(Qt::NoBrush);
+			p.setPen(QPen(
+				strong ? QColor(255, 255, 255, 235) : QColor(255, 255, 255, 80),
+				strong ? 2. : 1.,
+				strong ? Qt::SolidLine : Qt::DashLine));
+			p.drawRoundedRect(
+				QRectF(
+					-box.width() / 2. - 3.,
+					-box.height() / 2. - 3.,
+					box.width() + 6.,
+					box.height() + 6.),
+				6.,
+				6.);
+			p.restore();
+		}
+	}
+
+	void mousePressEvent(QMouseEvent *e) override {
+		if (!_state || !_active) {
+			e->ignore();
+			return;
+		}
+		const auto at = QPointF(e->pos());
+		if (e->button() == Qt::RightButton) {
+			if (const auto sticker = RgCardStickerAt(*_state, at, size())) {
+				const auto key = sticker->key;
+				RgRemoveCardSticker(_state, key);
+				update();
+			}
+			e->accept();
+			return;
+		}
+		if (e->button() != Qt::LeftButton) {
+			e->ignore();
+			return;
+		}
+		if (const auto sticker = RgCardStickerAt(*_state, at, size())) {
+			_dragging = true;
+			_dragKey = sticker->key;
+			_pressPos = e->pos();
+			_startX = sticker->x;
+			_startY = sticker->y;
+			_state->selected = sticker->key;
+			setCursor(Qt::ClosedHandCursor);
+			update();
+		} else {
+			_state->selected.clear();
+			update();
+		}
+		e->accept();
+	}
+
+	void mouseMoveEvent(QMouseEvent *e) override {
+		if (!_state || !_active) {
+			return;
+		}
+		if (_dragging && width() > 0 && height() > 0) {
+			const auto sticker = RgFindCardSticker(*_state, _dragKey);
+			if (!sticker) {
+				_dragging = false;
+				unsetCursor();
+				return;
+			}
+			const auto dx = (e->pos().x() - _pressPos.x()) / float64(width());
+			const auto dy = (e->pos().y() - _pressPos.y()) / float64(height());
+			sticker->x = std::clamp(_startX + dx, 0.02, 0.98);
+			sticker->y = std::clamp(_startY + dy, 0.02, 0.98);
+			if (_state->repaint) {
+				_state->repaint();
+			}
+			update();
+		}
+	}
+
+	void mouseReleaseEvent(QMouseEvent *e) override {
+		if (_dragging && e->button() == Qt::LeftButton) {
+			_dragging = false;
+			unsetCursor();
+			RgSaveCardState(_state);
+			if (_state && _state->changed) {
+				_state->changed();
+			}
+			update();
+		}
+	}
+
+	void wheelEvent(QWheelEvent *e) override {
+		if (!_state || !_active) {
+			e->ignore();
+			return;
+		}
+		auto sticker = RgCardStickerAt(*_state, e->position(), size());
+		if (!sticker && !_state->selected.isEmpty()) {
+			sticker = RgFindCardSticker(*_state, _state->selected);
+		}
+		if (!sticker) {
+			e->ignore();
+			return;
+		}
+		const auto step = (e->angleDelta().y() >= 0) ? 1.08 : (1. / 1.08);
+		sticker->size = std::clamp(sticker->size * step, 0.12, 1.5);
+		RgSaveCardState(_state);
+		if (_state->repaint) {
+			_state->repaint();
+		}
+		if (_state->changed) {
+			_state->changed();
+		}
+		update();
+		e->accept();
+	}
+
+	void keyPressEvent(QKeyEvent *e) override {
+		if (!_state || !_active) {
+			Ui::RpWidget::keyPressEvent(e);
+			return;
+		}
+		if (e->key() == Qt::Key_Escape) {
+			_dragging = false;
+			unsetCursor();
+			_state->editing = false;
+			_state->selected.clear();
+			RgSaveCardState(_state);
+			if (_state->changed) {
+				_state->changed();
+			}
+			e->accept();
+			return;
+		}
+		Ui::RpWidget::keyPressEvent(e);
 	}
 
 private:
-	void layoutThumbs() {
-		const auto oldChildren = children();
-		for (const auto child : oldChildren) {
-			delete child;
-		}
-		if (_thumbs.empty() || width() <= 0 || height() <= 0) return;
-		const auto count = int(_thumbs.size());
-		const auto gap = std::max(6, width() / 40);
-		const auto size = std::min((width() - gap * (count - 1)) / count, height());
-		const auto total = size * count + gap * (count - 1);
-		auto x = (width() - total) / 2;
-		const auto y = (height() - size) / 2;
-		for (const auto &url : _thumbs) {
-			const auto label = Ui::CreateChild<Ui::RpWidget>(this);
-			label->setAttribute(Qt::WA_TransparentForMouseEvents);
-			label->setGeometry(x, y, size, size);
-			label->paintRequest() | rpl::on_next([=](QRect rect) {
-				QPainter p(label);
-				p.setRenderHint(QPainter::Antialiasing, true);
-				p.setRenderHint(QPainter::SmoothPixmapTransform, true);
-				p.setClipRect(rect);
-				const auto w = label->width();
-				const auto h = label->height();
-				const auto radius = std::max(8., std::min(w, h) / 5.5);
-				const auto box = QRectF(0, 0, w, h);
-				QPainterPath path;
-				path.addRoundedRect(box, radius, radius);
-				if (!_pixmaps.contains(url)) {
-					loadImage(url);
-				}
-				p.save();
-				p.setClipPath(path);
-				const auto it = _pixmaps.constFind(url);
-				if (it != _pixmaps.constEnd() && !it->isNull()) {
-					const auto pm = it->scaled(
-						QSize(w, h),
-						Qt::KeepAspectRatioByExpanding,
-						Qt::SmoothTransformation);
-					p.drawPixmap((w - pm.width()) / 2, (h - pm.height()) / 2, pm);
-				} else {
-					QLinearGradient gradient(0, 0, w, h);
-					gradient.setColorAt(0., QColor(255, 255, 255, 80));
-					gradient.setColorAt(1., QColor(255, 255, 255, 35));
-					p.fillRect(box, gradient);
-				}
-				QLinearGradient sheen(0, 0, 0, h);
-				sheen.setColorAt(0., QColor(255, 255, 255, 45));
-				sheen.setColorAt(0.45, QColor(255, 255, 255, 0));
-				sheen.setColorAt(1., QColor(0, 0, 0, 35));
-				p.fillRect(box, sheen);
-				p.restore();
-				p.setPen(QPen(QColor(255, 255, 255, 150), 1.5));
-				p.setBrush(Qt::NoBrush);
-				p.drawRoundedRect(box.adjusted(0.75, 0.75, -0.75, -0.75), radius, radius);
-			}, label->lifetime());
-			label->show();
-			x += size + gap;
-		}
-	}
-
-	void loadImage(const QString &url) {
-		if (url.isEmpty()
-			|| _pixmaps.contains(url)
-			|| _pending.contains(url)
-			|| _failed.contains(url)) {
-			return;
-		}
-		_pending.insert(url);
-		const auto guard = QPointer<RgNftCardStrip>(this);
-		const auto reply = RgHttpManager()->get(QNetworkRequest(QUrl(url)));
-		QObject::connect(reply, &QNetworkReply::finished, [guard, url, reply] {
-			const auto bytes = reply->error() == QNetworkReply::NoError ? reply->readAll() : QByteArray();
-			QPixmap pm;
-			pm.loadFromData(bytes);
-			if (guard) {
-				guard->_pending.remove(url);
-				if (!pm.isNull()) {
-					guard->_pixmaps.insert(url, pm);
-					for (const auto child : guard->children()) {
-						if (const auto widget = qobject_cast<QWidget*>(child)) {
-							widget->update();
-						}
-					}
-				} else {
-					guard->_failed.insert(url);
-				}
-			}
-			reply->deleteLater();
-		});
-	}
-
-	std::shared_ptr<Main::SessionShow> _show;
-	QStringList _thumbs;
-	QSet<QString> _pending;
-	QSet<QString> _failed;
-	QMap<QString, QPixmap> _pixmaps;
+	const std::shared_ptr<RgCardStyleState> _state;
+	QString _dragKey;
+	QPoint _pressPos;
+	float64 _startX = 0.;
+	float64 _startY = 0.;
+	bool _dragging = false;
+	bool _active = false;
 };
 
-QPointer<RgNftCardStrip> gRgNftCardStrip;
+std::weak_ptr<RgCardStyleState> gRgCardState;
 
 void ShowRgNftWithdrawBox(std::shared_ptr<Main::SessionShow> show, const QString &key, const QString &title) {
 	if (!show || !show->valid() || key.isEmpty()) return;
@@ -6515,7 +6951,7 @@ void ShowRgNftWithdrawBox(std::shared_ptr<Main::SessionShow> show, const QString
 						const auto res = QJsonDocument::fromJson(respBytes).object();
 						if (res.value(u"ok"_q).toBool()) {
 							show->showToast(u"Подарок выведен"_q);
-							if (gRgNftCardStrip) gRgNftCardStrip->refresh();
+							if (const auto state = gRgCardState.lock()) RgRefreshCardState(state);
 							box->closeBox();
 						} else {
 							show->showToast(res.value(u"error"_q).toString(u"Ошибка вывода"_q));
@@ -6556,6 +6992,84 @@ void ShowRgNftWithdrawBox(std::shared_ptr<Main::SessionShow> show, const QString
 
 } // namespace
 
+void ShowRgCardDecorBox(
+		std::shared_ptr<Main::SessionShow> show,
+		std::shared_ptr<RgCardStyleState> state) {
+	if (!show || !show->valid() || !state) {
+		return;
+	}
+	show->showBox(Box([=](not_null<Ui::GenericBox*> box) {
+		box->setTitle(u"Подарки на карточке"_q);
+		box->setWidth(st::boxWideWidth);
+		AddBoxCloseButton(box);
+		const auto content = box->verticalLayout();
+		std::function<void()> fill;
+		fill = [=] {
+			content->clear();
+			Ui::AddSubsectionTitle(
+				content,
+				rpl::single(u"Модели с прозрачным фоном"_q));
+			content->add(object_ptr<Ui::FlatLabel>(
+				content,
+				u"Отметьте подарки для карточки. На карточке двигайте модель мышью, размер меняйте колесом, удаляйте правой кнопкой."_q,
+				st::boxLabel));
+			if (state->items.empty()) {
+				content->add(object_ptr<Ui::FlatLabel>(
+					content,
+					u"У вас пока нет подарков с моделью"_q,
+					st::boxLabel));
+			}
+			for (const auto &item : state->items) {
+				const auto key = item.key;
+				const auto active = (RgFindCardSticker(*state, key) != nullptr);
+				auto label = (active ? u"✓ "_q : u"○ "_q) + item.title;
+				if (item.num > 0) {
+					label += u" #"_q + QString::number(item.num);
+				}
+				if (item.inWallet) {
+					label += u" · в кошельке"_q;
+				}
+				const auto button = content->add(
+					Settings::CreateButtonWithIcon(
+						content,
+						rpl::single(label),
+						st::settingsButton));
+				button->addClickHandler(crl::guard(box, [=] {
+					RgToggleCardSticker(state, key);
+					fill();
+				}));
+			}
+			const auto clear = content->add(
+				Settings::CreateButtonWithIcon(
+					content,
+					rpl::single(u"Убрать все подарки"_q),
+					st::settingsButton));
+			clear->addClickHandler(crl::guard(box, [=] {
+				state->stickers.clear();
+				state->selected.clear();
+				RgSaveCardState(state);
+				if (state->changed) {
+					state->changed();
+				}
+				fill();
+			}));
+		};
+		fill();
+		if (!state->loaded) {
+			RgRefreshCardState(state, crl::guard(box, fill));
+		}
+		box->addButton(
+			rpl::single(u"Разместить на карточке"_q),
+			[=] {
+				state->editing = true;
+				if (state->changed) {
+					state->changed();
+				}
+				box->closeBox();
+			});
+	}));
+}
+
 void ShowRgNftWalletPicker(std::shared_ptr<Main::SessionShow> show) {
 	if (!show || !show->valid()) {
 		return;
@@ -6571,7 +7085,7 @@ void ShowRgNftWalletPicker(std::shared_ptr<Main::SessionShow> show) {
 		payload.insert(u"nft_key"_q, key);
 		const auto data = QJsonDocument(payload).toJson(QJsonDocument::Compact);
 		RgToncenterCall(session, u"rg/wallet/nfts/wallet"_q, QString(), data, [=](const QByteArray &) {
-			if (gRgNftCardStrip) gRgNftCardStrip->refresh();
+			if (const auto state = gRgCardState.lock()) RgRefreshCardState(state);
 			done();
 		});
 	};
@@ -6644,7 +7158,7 @@ void AddGiftToWallet(std::shared_ptr<Main::SessionShow> show, uint64_t giftId) {
 		const auto data = QJsonDocument(payload).toJson(QJsonDocument::Compact);
 		RgToncenterCall(session, u"rg/wallet/nfts/wallet"_q, QString(), data, [=](const QByteArray &) {
 			show->showToast(u"Подарок добавлен в кошелёк"_q);
-			if (gRgNftCardStrip) gRgNftCardStrip->refresh();
+			if (const auto state = gRgCardState.lock()) RgRefreshCardState(state);
 		});
 	};
 	RgToncenterCall(session, u"rg/wallet/nfts/owned"_q, QString(), QByteArray(), [=](const QByteArray &bytes) {
@@ -14782,6 +15296,11 @@ Card::Card(
 	}, lifetime());
 }
 
+void Card::setRgCardState(std::shared_ptr<RgCardStyleState> state) {
+	_rgCardState = std::move(state);
+	invalidateCache();
+}
+
 void Card::setFold(const CardFold &fold) {
 	_fold = fold;
 	setVisible(fold.valid && fold.opacity > 0.);
@@ -14924,7 +15443,43 @@ void Card::paintForeground(Painter &p, const CardFold &fold) {
 }
 
 void Card::paintContent(Painter &p, float64 angle) {
-	_look.paint(p, QRect(QPoint(), restRect().size()), angle);
+	const auto size = restRect().size();
+	_look.paint(p, QRect(QPoint(), size), angle);
+	if (_rgCardState && !_rgCardState->stickers.empty()) {
+		const auto &state = *_rgCardState;
+		p.save();
+		auto clip = QPainterPath();
+		clip.addRoundedRect(
+			QRectF(QPointF(), QSizeF(size)),
+			st::walletCardRadius,
+			st::walletCardRadius);
+		p.setClipPath(clip);
+		p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+		for (const auto &sticker : state.stickers) {
+			const auto image = state.models.value(sticker.modelUrl);
+			if (image.isNull() || image.height() <= 0) {
+				continue;
+			}
+			const auto box = RgCardStickerSize(state, sticker, size);
+			if (box.width() <= 0. || box.height() <= 0.) {
+				continue;
+			}
+			p.save();
+			p.translate(
+				sticker.x * size.width(),
+				sticker.y * size.height());
+			p.rotate(sticker.rot);
+			p.drawImage(
+				QRectF(
+					-box.width() / 2.,
+					-box.height() / 2.,
+					box.width(),
+					box.height()),
+				image);
+			p.restore();
+		}
+		p.restore();
+	}
 	if (!_lifted) {
 		paintFace(p);
 	}
@@ -14949,6 +15504,17 @@ void Card::paintFace(Painter &p) {
 			q.rotate(90);
 			q.drawText(0, -layout.addressFont->height, _addressLine1);
 			q.drawText(0, 0, _addressLine2);
+			q.restore();
+		}
+		if (_rgCardState && !_rgCardState->verticalCode.isEmpty()) {
+			q.save();
+			q.setClipRect(QRect(QPoint(), size));
+			q.setPen(QColor(255, 255, 255, 115));
+			q.setFont(st::walletCardAddressFont->monospace());
+			q.translate(17., size.height() - 10.);
+			q.rotate(-90.);
+			q.scale(0.68, 0.68);
+			q.drawText(0., 0., _rgCardState->verticalCode);
 			q.restore();
 		}
 	};
@@ -15123,6 +15689,35 @@ void Content::setupContent() {
 	const auto column = _column->entity();
 	const auto wallet = &_show->session().wallet();
 	auto collectiblesShown = CollectiblesShownValue(&_show->session());
+
+	_rgCardState = std::make_shared<RgCardStyleState>(&_show->session());
+	gRgCardState = _rgCardState;
+	_rgCardState->repaint = crl::guard(this, [=] {
+		if (_card) {
+			_card->invalidateCache();
+		}
+		if (_pinnedBalance) {
+			_pinnedBalance->update();
+		}
+		if (_cardFloat) {
+			_cardFloat->update();
+		}
+		if (_rgCardOverlay) {
+			_rgCardOverlay->update();
+		}
+	});
+	_rgCardState->changed = crl::guard(this, [=] {
+		if (_rgDecorButton) {
+			_rgDecorButton->setText(rpl::single(
+				_rgCardState->editing
+					? u"Готово"_q
+					: u"Подарки на карте"_q));
+		}
+		if (_rgCardState->repaint) {
+			_rgCardState->repaint();
+		}
+		updatePinned();
+	});
 
 	setupPinned();
 	setupBalance();
@@ -15613,6 +16208,9 @@ void Content::setupContent() {
 	_strip->raise();
 	_cardButton->raise();
 	_cardFloat->widget()->raise();
+	_rgCardOverlay = Ui::CreateChild<RgCardEditorOverlay>(this, _rgCardState);
+	_rgCardOverlay->raise();
+	RgRefreshCardState(_rgCardState);
 
 	const auto local = &_show->session().local();
 	if (!local->readPref<bool>(kIntroTooltipShownPref)) {
@@ -15654,13 +16252,7 @@ void Content::setupPinned() {
 		_cardPlaceholder->rect()));
 	_card->setAttribute(Qt::WA_TransparentForMouseEvents);
 	_card->show();
-	gRgNftCardStrip = Ui::CreateChild<RgNftCardStrip>(_card, _show);
-	gRgNftCardStrip->setGeometry(0, _card->height() * 48 / 100, _card->width(), _card->height() * 44 / 100);
-	_card->sizeValue() | rpl::on_next([=](QSize s) {
-		if (gRgNftCardStrip) {
-			gRgNftCardStrip->setGeometry(0, s.height() * 48 / 100, s.width(), s.height() * 44 / 100);
-		}
-	}, _card->lifetime());
+	_card->setRgCardState(_rgCardState);
 	_card->followCursor();
 	_cardButton = Ui::CreateChild<Ui::AbstractButton>(this);
 	_cardButton->setClickedCallback([=] {
@@ -15671,7 +16263,7 @@ void Content::setupPinned() {
 	const auto buttons = _pinnedInner->add(
 		object_ptr<Ui::FixedHeightWidget>(
 			_pinnedInner,
-			st::walletSendButton.height),
+			2 * st::walletSendButton.height + 8),
 		st::walletSendButtonMargin,
 		style::al_justify);
 	const auto addPill = [&](
@@ -15698,6 +16290,22 @@ void Content::setupPinned() {
 				nullptr));
 		});
 	});
+	const auto decor = addPill(rpl::single(u"Подарки на карте"_q), [=] {
+		if (!_rgCardState) {
+			return;
+		}
+		if (_rgCardState->editing) {
+			_rgCardState->editing = false;
+			_rgCardState->selected.clear();
+			RgSaveCardState(_rgCardState);
+			if (_rgCardState->changed) {
+				_rgCardState->changed();
+			}
+		} else {
+			ShowRgCardDecorBox(_show, _rgCardState);
+		}
+	});
+	_rgDecorButton = decor;
 	const auto nftWallet = addPill(rpl::single(u"NFT в кошелёк"_q), [show = _show] {
 		WhenWalletReady(show, [=] {
 			ShowRgNftWalletPicker(show);
@@ -15705,14 +16313,16 @@ void Content::setupPinned() {
 	});
 	buttons->widthValue(
 	) | rpl::on_next([=](int width) {
-		const auto single = (width - 2 * st::walletButtonsSkip) / 3;
-		addFunds->setFullWidth(single);
+		const auto half = (width - st::walletButtonsSkip) / 2;
+		const auto rowHeight = st::walletSendButton.height;
+		addFunds->setFullWidth(half);
 		addFunds->moveToLeft(0, 0, width);
-		const auto left = single + st::walletButtonsSkip;
-		send->setFullWidth(single);
-		send->moveToLeft(left, 0, width);
-		nftWallet->setFullWidth(single);
-		nftWallet->moveToLeft(left + single + st::walletButtonsSkip, 0, width);
+		send->setFullWidth(half);
+		send->moveToLeft(half + st::walletButtonsSkip, 0, width);
+		decor->setFullWidth(half);
+		decor->moveToLeft(0, rowHeight + 8, width);
+		nftWallet->setFullWidth(half);
+		nftWallet->moveToLeft(half + st::walletButtonsSkip, rowHeight + 8, width);
 	}, buttons->lifetime());
 
 	_show->session().wallet().presenceValue(
@@ -16636,6 +17246,22 @@ void Content::updatePinned() {
 	_card->setGeometry(cardWidget);
 	_cardFloat->update();
 	_card->setFold(_cardFloat->shown() ? CardFold() : fold);
+	if (_rgCardOverlay && _rgCardState) {
+		_rgCardOverlay->setGeometry(rest);
+		const auto foldValue = foldProgress();
+		if (_rgCardState->editing && foldValue > 0.02) {
+			_rgCardState->editing = false;
+			_rgCardState->selected.clear();
+			RgSaveCardState(_rgCardState);
+			if (_rgDecorButton) {
+				_rgDecorButton->setText(rpl::single(u"Подарки на карте"_q));
+			}
+			if (_rgCardState->repaint) {
+				_rgCardState->repaint();
+			}
+		}
+		_rgCardOverlay->sync(_rgCardState->editing, foldValue > 0.01);
+	}
 	const auto presented = cardFold();
 	if (_cardEditor) {
 		_cardEditor->updateInput();
