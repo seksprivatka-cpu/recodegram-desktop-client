@@ -6366,8 +6366,6 @@ void Show(not_null<Window::SessionController*> controller, uint64_t userId) {
 
 } // namespace RgWalletProfile
 
-namespace {
-
 const QString &RgDefaultVerticalCode() {
 	static const auto value = u"GRAMS • RECODEGRAM • DIAMOND • WALLET • GRAM • "_q;
 	return value;
@@ -6989,8 +6987,6 @@ void ShowRgNftWithdrawBox(std::shared_ptr<Main::SessionShow> show, const QString
 		}));
 	});
 }
-
-} // namespace
 
 void ShowRgCardDecorBox(
 		std::shared_ptr<Main::SessionShow> show,
