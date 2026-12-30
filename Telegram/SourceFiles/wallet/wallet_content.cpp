@@ -6407,6 +6407,7 @@ struct RgCardStyleState {
 
 	Main::Session *session = nullptr;
 	QJsonObject style;
+	int theme = 0; // 0..9 — общая с Android тема карточки GRAM.
 	QString verticalCode;
 	std::vector<RgCardSticker> stickers;
 	std::vector<RgCardItem> items;
@@ -6546,6 +6547,7 @@ void RgApplyCardState(
 		}
 	}
 	state->style = style;
+	state->theme = std::clamp(style.value(u"theme"_q).toInt(0), 0, 9);
 	const auto code = style.value(u"verticalCode"_q).toString();
 	state->verticalCode = code.isEmpty() ? RgDefaultVerticalCode() : code;
 
@@ -15440,7 +15442,47 @@ void Card::paintForeground(Painter &p, const CardFold &fold) {
 
 void Card::paintContent(Painter &p, float64 angle) {
 	const auto size = restRect().size();
-	_look.paint(p, QRect(QPoint(), size), angle);
+	const auto rgTheme = _rgCardState ? _rgCardState->theme : 0;
+	if (rgTheme > 0) {
+		// RecodeGram: темы карточки GRAM синхронизированы с Android.
+		static const QRgb kRgThemeColors[10] = {
+			0xFF229AF0, 0xFF1C2430, 0xFF6549D9, 0xFF0E9068, 0xFFD96A2B,
+			0xFFC23B55, 0xFF0D8094, 0xFF16204A, 0xFFC94486, 0xFFA97A12,
+		};
+		const auto rounded = QRectF(QPointF(), QSizeF(size));
+		const auto side = float64(std::min(size.width(), size.height()));
+		p.save();
+		auto hq = PainterHighQualityEnabler(p);
+		auto clip = QPainterPath();
+		clip.addRoundedRect(rounded, st::walletCardRadius, st::walletCardRadius);
+		p.setClipPath(clip);
+		p.fillRect(rounded, QColor::fromRgb(kRgThemeColors[rgTheme]));
+		p.setPen(Qt::NoPen);
+		p.setBrush(QColor(255, 255, 255, 16));
+		p.drawEllipse(
+			QPointF(size.width(), 0.),
+			side * 0.52,
+			side * 0.52);
+		p.setBrush(QColor(255, 255, 255, 12));
+		p.drawEllipse(
+			QPointF(0., size.height()),
+			side * 0.39,
+			side * 0.39);
+		p.setBrush(Qt::NoBrush);
+		p.setPen(QPen(QColor(255, 255, 255, 20), side * 0.13));
+		p.drawEllipse(
+			QPointF(size.width(), 0.),
+			side * 0.36,
+			side * 0.36);
+		p.setPen(QPen(QColor(255, 255, 255, 14), side * 0.09));
+		p.drawEllipse(
+			QPointF(size.width(), 0.),
+			side * 0.61,
+			side * 0.61);
+		p.restore();
+	} else {
+		_look.paint(p, QRect(QPoint(), size), angle);
+	}
 	if (_rgCardState && !_rgCardState->stickers.empty()) {
 		const auto &state = *_rgCardState;
 		p.save();
