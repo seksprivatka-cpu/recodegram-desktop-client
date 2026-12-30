@@ -210,6 +210,10 @@ constexpr auto kPopularAppBotsLimit = 100;
 		not_null<Main::Session*> session,
 		const MTPAttachMenuBot &bot) {
 	auto result = bot.match([&](const MTPDattachMenuBot &data) {
+		const auto shortName = qs(data.vshort_name());
+		if (shortName.trimmed().compare(u"main"_q, Qt::CaseInsensitive) == 0) {
+			return std::optional<AttachWebViewBot>();
+		}
 		const auto user = session->data().userLoaded(UserId(data.vbot_id()));
 		const auto good = user
 			&& user->isBot()
@@ -218,7 +222,7 @@ constexpr auto kPopularAppBotsLimit = 100;
 			? AttachWebViewBot{
 				.user = user,
 				.icon = ResolveIcon(session, data),
-				.name = qs(data.vshort_name()),
+				.name = shortName,
 				.types = (data.vpeer_types()
 					? ResolvePeerTypes(data.vpeer_types()->v)
 					: PeerTypes()),
@@ -3152,6 +3156,7 @@ std::unique_ptr<Ui::DropdownMenu> MakeAttachBotsMenu(
 			|| !bot.inAttachMenu
 			|| !PeerMatchesTypes(peer, bot.user, bot.types)
 			|| bot.user->isOldWalletBot()
+			|| bot.name.trimmed().compare(u"main"_q, Qt::CaseInsensitive) == 0
 			// RecodeGram: сервер присылает мусорные attach-боты с именем «main».
 			|| bot.user->name().trimmed().compare(u"main"_q, Qt::CaseInsensitive) == 0) {
 			continue;
