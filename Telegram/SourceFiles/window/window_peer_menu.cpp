@@ -1953,6 +1953,8 @@ void Filler::fillContextMenuActions() {
 }
 
 void Filler::fillHistoryActions() {
+	addAvatarFrame();
+	addProfileBanner();
 	addToggleMuteSubmenu(true);
 	addCreateTopic();
 	addInfo();
