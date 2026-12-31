@@ -5914,10 +5914,14 @@ void RgToncenterCall(
 		const QString &endpoint,
 		const QString &query,
 		const QByteArray &payload,
-		Fn<void(const QByteArray &)> done) {
+		Fn<void(const QByteArray &)> done,
+		Fn<void()> failed = nullptr) {
 	using Flag = MTPtoncenter_performApiRequest::Flag;
 	const auto dcId = session->serverConfig().webFileDcId;
 	if (dcId <= 0 || dcId >= MTP::kDcShift) {
+		if (failed) {
+			failed();
+		}
 		return;
 	}
 	const auto shifted = MTP::ShiftDcId(dcId, MTP::kToncenterDcShift);
@@ -5931,8 +5935,42 @@ void RgToncenterCall(
 		if (done) {
 			done(r.data().vresponse().data().vdata().v);
 		}
-	}).fail([](const MTP::Error &) {
+	}).fail([=](const MTP::Error &) {
+		if (failed) {
+			failed();
+		}
 	}).send();
+}
+
+// RecodeGram-server wallets are held by the backend, not by a local
+// recovery phrase, so spending does not ask for a signing key on the PC.
+// The transfer is performed by the server against the shared ledger.
+void RgRemoteSendTransfer(
+		not_null<Main::Session*> session,
+		const QString &recipient,
+		int64 amountNano,
+		Fn<void(bool, const QString &)> done) {
+	auto body = QJsonObject();
+	body.insert(u"recipient"_q, recipient);
+	body.insert(u"amount_nanoton"_q, double(amountNano));
+	const auto data = QJsonDocument(body).toJson(QJsonDocument::Compact);
+	RgToncenterCall(
+		session,
+		u"rg/wallet/send"_q,
+		QString(),
+		data,
+		[=](const QByteArray &bytes) {
+			const auto obj = QJsonDocument::fromJson(bytes).object();
+			const auto ok = obj.value(u"ok"_q).toBool();
+			auto error = obj.value(u"error"_q).toString();
+			if (!ok && error.isEmpty()) {
+				error = u"transfer failed"_q;
+			}
+			done(ok, error);
+		},
+		[=] {
+			done(false, u"network error"_q);
+		});
 }
 
 void ResolveRecodeGramAccount(
@@ -10213,6 +10251,60 @@ void WalletSendBox(
 			return;
 		} else if (error != SendError::None) {
 			refuse(error);
+			return;
+		}
+		if (wallet->deviceCustodyState().mode
+			== DeviceMode::ReadOnlyNotRestorable) {
+			const auto displayForm = state->flow->displayForm;
+			const auto destination = state->flow->destination;
+			const auto amountNano = state->amount.current();
+			state->submitted = true;
+			draft->quote = std::nullopt;
+			draft->authorization = {};
+			draft->privateEpoch.reset();
+			RgRemoteSendTransfer(
+				session,
+				destination,
+				amountNano,
+				crl::guard(session, crl::guard(box, [=](
+						bool ok,
+						const QString &error) {
+					if (sessionValid()) {
+						wallet->refreshState();
+						wallet->refreshHistory();
+					}
+					if (!weak || state->closed || !sessionValid()) {
+						return;
+					} else if (!ok) {
+						auto text = error;
+						if (error == u"insufficient balance"_q) {
+							text = u"Недостаточно GRAM"_q;
+						} else if (error == u"invalid recipient"_q
+							|| error == u"cannot send to self"_q) {
+							text = u"Неверный получатель"_q;
+						} else if (error == u"network error"_q) {
+							text = u"Нет соединения с сервером"_q;
+						} else if (text.isEmpty()) {
+							text = u"ошибка"_q;
+						}
+						show->showToast(u"Перевод не отправлен: "_q + text);
+						refuse(SendError::Failed);
+						return;
+					}
+					const auto toast = tr::lng_wallet_sent_toast(
+						tr::now,
+						lt_address,
+						ShortAddressForm(displayForm));
+					discardOrigin();
+					state->handedOver = true;
+					show->hideLayer();
+					if (!toast.isEmpty()) {
+						show->showToast(toast);
+					}
+					if (sent) {
+						sent();
+					}
+				})));
 			return;
 		} else if (!state->sendAuthorization.valid()) {
 			acquireSendKey();
