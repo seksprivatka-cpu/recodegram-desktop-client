@@ -324,7 +324,7 @@ void TagPreviewsWidget::paintBubbleToImage(
 		const auto lineHeight = st::tagInfoPreviewLineHeight;
 		const auto lineSpacing = st::tagInfoPreviewLineSpacing;
 		const auto linesTop = badgeTop
-			+ pillHeight
+			+ st::msgFont->height
 			+ lineSpacing;
 		const auto lineRadius = lineHeight / 2.0;
 		const auto timeAreaLeft = timeX - padding.right();

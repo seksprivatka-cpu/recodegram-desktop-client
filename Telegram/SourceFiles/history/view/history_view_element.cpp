@@ -1675,7 +1675,7 @@ void Element::overrideRightBadge(const QString &text, BadgeRole role) {
 		&& badgeText.at(0) == QChar('#')
 		&& badgeText.at(7) == QChar('#')) {
 		bool ok = false;
-		const auto rgb = badgeText.mid(1, 6).toInt(&ok, 16);
+		badgeText.mid(1, 6).toInt(&ok, 16);
 		if (ok) {
 			badgeText = badgeText.mid(8);
 		}
