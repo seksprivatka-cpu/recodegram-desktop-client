@@ -57,20 +57,16 @@ void MemberListRow::setType(Type type) {
 		_tagMode = TagMode::AddTag;
 		_tagText = tr::lng_context_add_my_tag(tr::now);
 	} else if (!_type.rank.isEmpty()) {
-		// RecodeGram: цвет тега из сервера применяем только к реальным
-		// админам/владельцу; обычный участник всегда серый, без зелёной плашки.
-		const auto isAdminTag = (_type.rights == Rights::Admin
-			|| _type.rights == Rights::Creator);
-		if (isAdminTag) {
-			_tagColor = RecodeRankColor(_type.rank);
-		}
-		_tagMode = isAdminTag ? TagMode::AdminPill : TagMode::NormalText;
+		// RecodeGram: все теги — обычный серый текст, цветной префикс
+		// "#RRGGBB#" с сервера просто отбрасываем.
+		RecodeRankColor(_type.rank);
+		_tagMode = TagMode::NormalText;
 		_tagText = _type.rank;
 	} else if (_type.rights == Rights::Creator) {
-		_tagMode = TagMode::AdminPill;
+		_tagMode = TagMode::NormalText;
 		_tagText = tr::lng_owner_badge(tr::now);
 	} else if (_type.rights == Rights::Admin) {
-		_tagMode = TagMode::AdminPill;
+		_tagMode = TagMode::NormalText;
 		_tagText = tr::lng_admin_badge(tr::now);
 	} else {
 		_tagMode = TagMode::None;
@@ -110,9 +106,8 @@ QSize MemberListRow::tagSize() const {
 	if (_tagTextWidth == 0) {
 		return QSize();
 	}
-	const auto usePill = (_tagMode == TagMode::AdminPill)
-		|| (_tagMode == TagMode::AddTag)
-		|| ((_tagMode == TagMode::NormalText) && tagInteractive());
+	const auto usePill = (_tagMode == TagMode::AddTag)
+		|| (_tagMode == TagMode::AdminPill);
 	if (usePill) {
 		const auto &p = st::memberTagPillPadding;
 		const auto h = p.top() + st::normalFont->height + p.bottom();
@@ -402,39 +397,18 @@ void MemberListRow::paintTag(
 			outerWidth);
 	} break;
 	case TagMode::NormalText: {
-		const auto userColor = _tagColor.isValid() ? _tagColor : st::rankUserFg->c;
-		if (tagInteractive()) {
-			const auto h = pillHeight();
-			const auto cw = pad.left() + _tagTextWidth + pad.right();
-			const auto w = std::max(cw, h);
-			if (over) {
-				auto bgColor = userColor;
-				bgColor.setAlphaF(0.12);
-				paintPill(p, x, y, w, bgColor);
+		if (_tagRipple) {
+			auto rippleColor = st::rankUserFg->c;
+			rippleColor.setAlphaF(0.08);
+			_tagRipple->paint(
+				p, x, y, outerWidth, &rippleColor);
+			if (_tagRipple->empty()) {
+				_tagRipple.reset();
 			}
-			if (_tagRipple) {
-				auto rippleColor = userColor;
-				rippleColor.setAlphaF(0.12);
-				_tagRipple->paint(
-					p, x, y, outerWidth, &rippleColor);
-				if (_tagRipple->empty()) {
-					_tagRipple.reset();
-				}
-			}
-			p.setFont(st::normalFont);
-			p.setPen(userColor);
-			p.drawTextLeft(
-				x + (w - _tagTextWidth) / 2,
-				y + pad.top(),
-				outerWidth,
-				_tagText,
-				_tagTextWidth);
-		} else {
-			p.setFont(st::normalFont);
-			p.setPen(userColor);
-			p.drawTextLeft(
-				x, y, outerWidth, _tagText, _tagTextWidth);
 		}
+		p.setFont(st::normalFont);
+		p.setPen(st::rankUserFg);
+		p.drawTextLeft(x, y, outerWidth, _tagText, _tagTextWidth);
 	} break;
 	case TagMode::AddTag: {
 		const auto h = pillHeight();

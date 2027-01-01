@@ -285,7 +285,6 @@ void TagPreviewsWidget::paintBubbleToImage(
 	const auto innerRight = bubbleRight - padding.right();
 	const auto available = innerRight - innerLeft;
 
-	const auto badgeColor = RoleColor(previewRole);
 	const auto badgeText = (previewRole == BadgeRole::Creator)
 		? tr::lng_tag_info_preview_owner(tr::now)
 		: (previewRole == BadgeRole::Admin)
@@ -293,39 +292,9 @@ void TagPreviewsWidget::paintBubbleToImage(
 		: tr::lng_tag_info_preview_member(tr::now);
 	auto badgeString = Ui::Text::String(st::defaultTextStyle, badgeText);
 	const auto badgeTextWidth = badgeString.maxWidth();
-	const auto &badgePadding = st::msgTagBadgePadding;
-	const auto badgeContentWidth = badgePadding.left()
-		+ badgeTextWidth
-		+ badgePadding.right();
-	const auto pillHeight = badgePadding.top()
-		+ st::msgFont->height
-		+ badgePadding.bottom();
-	const auto pillWidth = std::max(badgeContentWidth, pillHeight);
-
-	const auto badgeRight = innerRight;
-	const auto badgeLeft = badgeRight - pillWidth;
 	const auto badgeTop = bubbleTop + st::tagInfoPreviewBadgeTop;
 
-	if (previewRole != BadgeRole::User) {
-		auto bgColor = badgeColor;
-		bgColor.setAlphaF(0.15);
-		const auto pillRect = QRect(
-			badgeLeft,
-			badgeTop,
-			pillWidth,
-			pillHeight);
-		auto hq = PainterHighQualityEnabler(p);
-		p.setPen(Qt::NoPen);
-		p.setBrush(bgColor);
-		p.drawRoundedRect(pillRect, pillHeight / 2., pillHeight / 2.);
-		p.setPen(badgeColor);
-		badgeString.draw(p, {
-			.position = QPoint(
-				badgeLeft + (pillWidth - badgeTextWidth) / 2,
-				badgeTop + badgePadding.top()),
-			.availableWidth = badgeTextWidth,
-		});
-	} else if (badgeTextWidth > 0) {
+	if (badgeTextWidth > 0) {
 		p.setPen(st::rankUserFg);
 		badgeString.draw(p, {
 			.position = QPoint(innerRight - badgeTextWidth, badgeTop),

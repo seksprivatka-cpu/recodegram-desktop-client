@@ -1669,42 +1669,24 @@ void Element::overrideRightBadge(const QString &text, BadgeRole role) {
 	badge->overridden = true;
 	badge->role = role;
 	// RecodeGram: the rank may carry an "#RRGGBB#" color prefix (same format
-	// Android writes). Keep the color on the badge so the live tag preview
-	// shows exactly what every other client will see.
+	// Android writes). Все теги показываем обычным серым текстом без плашек.
 	auto badgeText = text;
-	std::optional<QColor> tagColor;
 	if (badgeText.size() >= 8
 		&& badgeText.at(0) == QChar('#')
 		&& badgeText.at(7) == QChar('#')) {
 		bool ok = false;
 		const auto rgb = badgeText.mid(1, 6).toInt(&ok, 16);
 		if (ok) {
-			tagColor = QColor(
-				(rgb >> 16) & 0xFF,
-				(rgb >> 8) & 0xFF,
-				rgb & 0xFF);
 			badgeText = badgeText.mid(8);
 		}
 	}
-	badge->tagColor = tagColor;
+	badge->tagColor = std::nullopt;
 	badge->tag.setMarkedText(
 		st::defaultTextStyle,
 		{ badgeText },
 		Ui::NameTextOptions());
 	badge->boosts.clear();
-	if (role == BadgeRole::User) {
-		badge->width = badge->tag.maxWidth();
-	} else {
-		const auto &padding = st::msgTagBadgePadding;
-		const auto tagTextWidth = badge->tag.maxWidth();
-		const auto contentWidth = padding.left()
-			+ tagTextWidth
-			+ padding.right();
-		const auto pillHeight = padding.top()
-			+ st::msgFont->height
-			+ padding.bottom();
-		badge->width = std::max(contentWidth, pillHeight);
-	}
+	badge->width = badge->tag.maxWidth();
 }
 
 not_null<PurchasedTag*> Element::enforcePurchasedTag() {

@@ -1196,7 +1196,7 @@ void Message::refreshRightBadge() {
 		return { QString(), BadgeRole::User, false };
 	}();
 	auto rankText = text;
-	const auto tagColor = RecodeRankColor(rankText);
+	RecodeRankColor(rankText);
 	auto tagText = TextWithEntities{
 		(rankText.isEmpty()
 			? delegate()->elementAuthorRank(this)
@@ -1215,7 +1215,7 @@ void Message::refreshRightBadge() {
 	}
 	const auto badge = Get<RightBadge>();
 	badge->role = role;
-	badge->tagColor = (role == BadgeRole::User) ? std::nullopt : tagColor;
+	badge->tagColor = std::nullopt;
 	badge->special = special || (rankText.isEmpty() && !tagText.empty());
 	badge->tagLink = nullptr;
 	badge->ripple = nullptr;
@@ -1243,22 +1243,11 @@ void Message::refreshRightBadge() {
 	const auto boostWidth = badge->boosts.isEmpty()
 		? 0
 		: (st::msgTagBadgeBoostSkip + badge->boosts.maxWidth());
-	if (badge->role == BadgeRole::User) {
-		const auto tagWidth = badge->tag.isEmpty()
-			? 0
-			: badge->tag.maxWidth();
-		badge->width = tagWidth + boostWidth;
-	} else {
-		const auto &padding = st::msgTagBadgePadding;
-		const auto textWidth = badge->tag.maxWidth();
-		const auto contentWidth = padding.left()
-			+ textWidth
-			+ padding.right();
-		const auto pillHeight = padding.top()
-			+ st::msgFont->height
-			+ padding.bottom();
-		badge->width = std::max(contentWidth, pillHeight) + boostWidth;
-	}
+	// RecodeGram: все теги — обычный серый текст без цветных плашек.
+	const auto tagWidth = badge->tag.isEmpty()
+		? 0
+		: badge->tag.maxWidth();
+	badge->width = tagWidth + boostWidth;
 }
 
 int Message::rightBadgeWidth() const {
@@ -2681,45 +2670,20 @@ void Message::paintFromName(
 	if (badgeWidth) {
 		p.setPen(stm->msgDateFg);
 		if (const auto badge = Get<RightBadge>()) {
-			// RecodeGram: зелёный/фиолетовый цвет и плашка — только для
-			// реальных админов и владельца. Обычный участник всегда серый
-			// и без плашки, даже если в серверном теге есть цветной префикс.
-			const auto badgeColor = (badge->role == BadgeRole::Creator)
-				? st::rankOwnerFg->c
-				: (badge->role == BadgeRole::Admin)
-				? st::rankAdminFg->c
-				: st::rankUserFg->c;
+			// RecodeGram: все теги — обычный серый текст без цветных плашек,
+			// независимо от роли и серверного "#RRGGBB#" префикса.
+			const auto badgeColor = st::rankUserFg->c;
 			const auto badgeLeft = trect.left()
 				+ trect.width()
 				- badge->width;
-			if (badge->role != BadgeRole::User) {
-				auto bgColor = badgeColor;
-				bgColor.setAlphaF(0.15);
-				const auto pill = ComputeBadgePillGeometry(badge);
-				const auto &padding = st::msgTagBadgePadding;
-				const auto badgeTop = trect.top()
-					+ (st::msgNameFont->height - pill.height) / 2;
-				const auto pillRect = QRect(
-					badgeLeft,
-					badgeTop,
-					pill.width,
-					pill.height);
-				p.setPen(Qt::NoPen);
-				p.setBrush(bgColor);
-				{
-					auto hq = PainterHighQualityEnabler(p);
-					p.drawRoundedRect(
-						pillRect,
-						pill.height / 2.,
-						pill.height / 2.);
-				}
+			if (!badge->tag.isEmpty()) {
 				if (badge->ripple) {
 					auto rippleColor = badgeColor;
-					rippleColor.setAlphaF(0.1);
+					rippleColor.setAlphaF(0.08);
 					badge->ripple->paint(
 						p,
 						badgeLeft,
-						badgeTop,
+						trect.top(),
 						width(),
 						&rippleColor);
 					if (badge->ripple->empty()) {
@@ -2727,33 +2691,6 @@ void Message::paintFromName(
 					}
 				}
 				p.setPen(badgeColor);
-				badge->tag.draw(p, {
-					.position = QPoint(
-						badgeLeft + (pill.width - pill.textWidth) / 2,
-						badgeTop + padding.top()),
-					.availableWidth = pill.textWidth,
-					.now = context.now,
-				});
-			} else if (!badge->tag.isEmpty()) {
-				if (badge->ripple) {
-					const auto pill = ComputeBadgePillGeometry(badge);
-					const auto &padding = st::msgTagBadgePadding;
-					const auto pillLeft = badgeLeft
-						- (pill.width - pill.textWidth) / 2;
-					const auto pillTop = trect.top() - padding.top();
-					auto rippleColor = badgeColor;
-					rippleColor.setAlphaF(0.1);
-					badge->ripple->paint(
-						p,
-						pillLeft,
-						pillTop,
-						width(),
-						&rippleColor);
-					if (badge->ripple->empty()) {
-						badge->ripple.reset();
-					}
-				}
-				p.setPen(st::rankUserFg);
 				badge->tag.draw(p, {
 					.position = QPoint(badgeLeft, trect.top()),
 					.availableWidth = badge->tag.maxWidth(),
@@ -4430,22 +4367,7 @@ bool Message::getStateFromName(
 						}
 					});
 				}
-				{
-					const auto pill = ComputeBadgePillGeometry(badge);
-					const auto &padding = st::msgTagBadgePadding;
-					if (badge->role != BadgeRole::User) {
-						const auto badgeTop = trect.top()
-							+ (st::msgNameFont->height - pill.height) / 2;
-						badge->lastPoint = point
-							- QPoint(badgeLeft, badgeTop);
-					} else {
-						const auto pillLeft = badgeLeft
-							- (pill.width - pill.textWidth) / 2;
-						const auto pillTop = trect.top() - padding.top();
-						badge->lastPoint = point
-							- QPoint(pillLeft, pillTop);
-					}
-				}
+				badge->lastPoint = point - QPoint(badgeLeft, trect.top());
 				outResult->link = badge->tagLink;
 				return true;
 			}
